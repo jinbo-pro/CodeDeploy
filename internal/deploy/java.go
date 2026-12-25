@@ -118,7 +118,7 @@ func (r *runState) uploadJavaArtifact(ctx context.Context) error {
 	return nil
 }
 
-// restartJava 执行重启命令（可选 su - root 提权）。
+// restartJava 执行重启命令（可选 su root 提权）。
 func (r *runState) restartJava(ctx context.Context) error {
 	jarDir, _, err := r.javaRemoteInfo()
 	if err != nil {

@@ -189,7 +189,7 @@ func TestSSHConnection(target SSHTarget) error {
 	return client.Close()
 }
 
-// RestartJava 执行 Java 重启命令，支持 su - root 提权。
+// RestartJava 执行 Java 重启命令，支持 su root 提权。
 func RestartJava(ctx context.Context, client *ssh.Client, target SSHTarget, jarDir, restartCommand string, elevate bool, onLine LineHandler) error {
 	if strings.TrimSpace(restartCommand) == "" {
 		restartCommand = "./restart.sh"
@@ -205,7 +205,7 @@ func RestartJava(ctx context.Context, client *ssh.Client, target SSHTarget, jarD
 	return restartAsRoot(ctx, client, target.RootPassword, jarDir, command, onLine)
 }
 
-// restartAsRoot 通过 PTY 交互式 su - root 执行重启命令。
+// restartAsRoot 通过 PTY 交互式 su root 执行重启命令。
 func restartAsRoot(ctx context.Context, client *ssh.Client, rootPassword, jarDir, command string, onLine LineHandler) error {
 	session, err := client.NewSession()
 	if err != nil {
@@ -261,7 +261,7 @@ func restartAsRoot(ctx context.Context, client *ssh.Client, rootPassword, jarDir
 
 	// 等待 Shell 就绪后写入 su 命令。
 	time.Sleep(200 * time.Millisecond)
-	if _, err := io.WriteString(stdin, "su - root\n"); err != nil {
+	if _, err := io.WriteString(stdin, "su root\n"); err != nil {
 		return fmt.Errorf("写入 su 命令失败：%w", err)
 	}
 
@@ -286,7 +286,7 @@ func restartAsRoot(ctx context.Context, client *ssh.Client, rootPassword, jarDir
 			return ctx.Err()
 		case <-ticker.C:
 			if !commandSent && time.Now().After(deadline) {
-				return errors.New("su - root 提权超时，未检测到 root Shell")
+				return errors.New("su root 提权超时，未检测到 root Shell")
 			}
 			if commandSent && time.Since(lastOutput) > restartSilenceWait {
 				// 重启脚本可能在前台阻塞（如 java -jar 未后台化），静默后主动结束会话。
@@ -315,7 +315,7 @@ func restartAsRoot(ctx context.Context, client *ssh.Client, rootPassword, jarDir
 				if strings.Contains(lower, "authentication failure") || strings.Contains(lower, "incorrect password") ||
 					strings.Contains(lower, "su: ") && strings.Contains(lower, "failure") || strings.Contains(text, "认证失败") {
 					authFailed = true
-					return errors.New("su - root 认证失败，请检查服务器 root 密码")
+					return errors.New("su root 认证失败，请检查服务器 root 密码")
 				}
 				if strings.HasSuffix(strings.TrimSpace(text), "#") {
 					shellReady = true

@@ -501,7 +501,7 @@ export default function SettingsPage() {
             <div className="min-w-0 flex-1">
               <div className="text-[15px] font-semibold text-foreground">CodeDeploy</div>
               <div className="mt-0.5 text-[12.5px] text-muted-foreground">
-                基于 Wails3 的 Windows 桌面部署工具 · 版本 1.0.0
+                基于 Wails3 的 Windows 桌面部署工具 · 版本 {__APP_VERSION__} · 构建时间 {__APP_BUILD_TIME__}
               </div>
               <div className="mt-3 overflow-hidden rounded-lg border border-border">
                 <InfoRow label="数据目录">

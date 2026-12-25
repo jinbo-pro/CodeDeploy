@@ -271,7 +271,7 @@ export default function ServerModal({ open, server, onCancel }: ServerModalProps
 
           <Field
             label="root 密码（可选）"
-            extra="用于 Java 任务「提权切换 root」时执行 su - root，SSH 用户已是 root 时不会使用。"
+            extra="用于 Java 任务「提权切换 root」时执行 su root，SSH 用户已是 root 时不会使用。"
           >
             <Input
               type="password"

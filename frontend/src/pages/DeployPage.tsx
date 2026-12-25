@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Copy, Pencil, Play, Plus, Rocket, Search, Trash2, Zap } from "lucide-react";
 import { toast } from "sonner";
 import BatchDeployModal from "../components/BatchDeployModal";
@@ -19,6 +19,8 @@ import { useDataStore } from "../stores/dataStore";
 import { useRuntimeStore } from "../stores/runtimeStore";
 import type { DeployTask, Project, RunState } from "../types";
 import { cn } from "../lib/utils";
+
+const ACTIVE_PROJECT_KEY = "codedeploy.activeProjectId";
 
 const BACKUP_LABELS: Record<string, string> = {
   none: "不备份",
@@ -63,7 +65,7 @@ export default function DeployPage() {
   const runOrder = useRuntimeStore((s) => s.runOrder);
   const setPage = useRuntimeStore((s) => s.setPage);
 
-  const [activeProjectId, setActiveProjectId] = useState<string>("");
+  const [activeProjectId, setActiveProjectId] = useState<string>(() => localStorage.getItem(ACTIVE_PROJECT_KEY) || "");
   const [search, setSearch] = useState("");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [projectModalOpen, setProjectModalOpen] = useState(false);
@@ -91,6 +93,19 @@ export default function DeployPage() {
   const projectMap = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
   const profileMap = useMemo(() => new Map(hookProfiles.map((p) => [p.id, p])), [hookProfiles]);
 
+  useEffect(() => {
+    if (activeProjectId) localStorage.setItem(ACTIVE_PROJECT_KEY, activeProjectId);
+    else localStorage.removeItem(ACTIVE_PROJECT_KEY);
+  }, [activeProjectId]);
+
+  // 上次选中的项目已被删除或不存在时清空选择。
+  useEffect(() => {
+    if (activeProjectId && !projectMap.has(activeProjectId)) {
+      setActiveProjectId("");
+      setSelectedIds([]);
+    }
+  }, [activeProjectId, projectMap]);
+
   const projectTaskCounts = useMemo(() => {
     const counts = new Map<string, number>();
     for (const task of tasks) {
@@ -102,7 +117,7 @@ export default function DeployPage() {
   const visibleTasks = useMemo(() => {
     const keyword = search.trim().toLowerCase();
     const filtered = tasks.filter((task) => {
-      if (activeProjectId && task.projectId !== activeProjectId) return false;
+      if (!activeProjectId || task.projectId !== activeProjectId) return false;
       if (keyword && !task.name.toLowerCase().includes(keyword)) return false;
       return true;
     });
@@ -163,9 +178,13 @@ export default function DeployPage() {
 
   const openAddTask = () => {
     if (projects.length === 0) {
-      toast.info("请先新增项目，再创建部署任务");
+      toast.info("请先新建项目，再创建部署任务");
       setEditingProject(null);
       setProjectModalOpen(true);
+      return;
+    }
+    if (!activeProject) {
+      toast.info("请先在左侧选择项目");
       return;
     }
     setEditingTask(null);
@@ -449,13 +468,9 @@ export default function DeployPage() {
           <Badge variant="success" className="px-2.5 py-1 text-[12.5px]">
             {tasks.length} 个任务
           </Badge>
-          <Button variant="outline" onClick={openAddProject}>
+          <Button onClick={openAddProject}>
             <Plus className="size-4" />
-            新增项目
-          </Button>
-          <Button onClick={openAddTask}>
-            <Plus className="size-4" />
-            新增部署任务
+            新建项目
           </Button>
         </div>
       </div>
@@ -464,25 +479,11 @@ export default function DeployPage() {
         {/* 左侧项目面板 */}
         <aside className="flex w-[250px] shrink-0 flex-col">
           <div className="flex flex-col gap-1 rounded-xl border border-border bg-card p-2 shadow-xs">
-            <button
-              type="button"
-              onClick={() => setActiveProjectId("")}
-              className={cn(
-                "flex cursor-pointer items-center justify-between rounded-md px-3 py-2 text-left text-[13.5px] transition-colors",
-                activeProjectId === ""
-                  ? "bg-primary/10 font-semibold text-primary"
-                  : "text-foreground/80 hover:bg-accent",
-              )}
-            >
-              <span>全部任务</span>
-              <span className="text-[12px] text-muted-foreground">{tasks.length}</span>
-            </button>
-            <div className="my-1 h-px bg-border/70" />
             {projects.length === 0 ? (
               <div className="px-3 py-6 text-center text-[12.5px] leading-relaxed text-muted-foreground">
                 还没有项目
                 <br />
-                点击「新增项目」开始配置
+                点击「新建项目」开始配置
               </div>
             ) : (
               projects.map((project) => {
@@ -490,7 +491,10 @@ export default function DeployPage() {
                 return (
                   <div
                     key={project.id}
-                    onClick={() => setActiveProjectId(project.id)}
+                    onClick={() => {
+                      setActiveProjectId(project.id);
+                      setSelectedIds([]);
+                    }}
                     className={cn(
                       "group cursor-pointer rounded-md px-3 py-2 transition-colors",
                       active ? "bg-primary/10" : "hover:bg-accent",
@@ -543,89 +547,106 @@ export default function DeployPage() {
 
         {/* 右侧任务区 */}
         <section className="min-w-0 flex-1">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card px-3 py-2 shadow-xs">
-            <div className="flex min-w-0 flex-1 items-center gap-3">
-              <div className="relative w-[280px] max-w-full">
-                <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="按任务名称搜索"
-                  className="pl-8"
-                />
-              </div>
-              {selectableVisible.length > 0 && (
-                <label className="flex cursor-pointer items-center gap-2 text-[12.5px] text-muted-foreground">
-                  <Checkbox
-                    checked={allVisibleSelected ? true : someVisibleSelected ? "indeterminate" : false}
-                    onCheckedChange={(checked) => {
-                      if (checked) {
-                        setSelectedIds((prev) => [
-                          ...prev,
-                          ...selectableVisible.map((t) => t.id).filter((id) => !prev.includes(id)),
-                        ]);
-                      } else {
-                        setSelectedIds((prev) =>
-                          prev.filter((id) => !selectableVisible.some((t) => t.id === id)),
-                        );
-                      }
-                    }}
-                  />
-                  全选当前列表
-                </label>
-              )}
-            </div>
-            {selectedIds.length > 0 && (
-              <div className="flex items-center gap-1.5">
-                <span className="text-[12.5px] text-muted-foreground">已选 {selectedIds.length} 项</span>
-                <Button size="sm" onClick={handleOpenBatch}>
-                  <Rocket className="size-3.5" />
-                  批量部署
-                </Button>
-                <Button variant="outline" size="sm" onClick={() => setSelectedIds([])}>
-                  取消选择
-                </Button>
-              </div>
-            )}
-          </div>
-
-          {visibleTasks.length === 0 ? (
+          {!activeProject ? (
             <div className="flex min-h-[420px] items-center justify-center rounded-xl border border-dashed border-border bg-card">
               <div className="flex flex-col items-center gap-2 px-6 text-center">
-                {tasks.length === 0 ? (
-                  <>
-                    <div className="text-[14px] font-medium text-foreground">
-                      {projects.length === 0 ? "先新增项目，再创建部署任务" : "还没有部署任务"}
-                    </div>
-                    <div className="max-w-[420px] text-[12.5px] leading-relaxed text-muted-foreground">
-                      {projects.length === 0
-                        ? "项目用于关联本地代码目录，部署任务归属在项目之下。"
-                        : `为项目「${activeProject?.name || "当前项目"}」添加部署任务，配置服务器与目标路径后即可一键部署。`}
-                    </div>
-                    <Button className="mt-1" onClick={openAddTask}>
-                      <Plus className="size-4" />
-                      {projects.length === 0 ? "新增项目" : "新增部署任务"}
-                    </Button>
-                  </>
-                ) : (
-                  <>
-                    <div className="text-[13px] text-muted-foreground">
-                      {search ? `没有找到名称包含「${search}」的任务` : "当前项目下还没有部署任务"}
-                    </div>
-                    {!search && (
-                      <Button className="mt-1" onClick={openAddTask}>
-                        <Plus className="size-4" />
-                        新增部署任务
-                      </Button>
-                    )}
-                  </>
+                <div className="text-[14px] font-medium text-foreground">
+                  {projects.length === 0 ? "先新建项目，再创建部署任务" : "请选择左侧项目"}
+                </div>
+                <div className="max-w-[420px] text-[12.5px] leading-relaxed text-muted-foreground">
+                  {projects.length === 0
+                    ? "项目用于关联本地代码目录，部署任务归属在项目之下。"
+                    : "选择项目后可查看、新建并部署该项目的任务。"}
+                </div>
+                {projects.length === 0 && (
+                  <Button className="mt-1" onClick={openAddProject}>
+                    <Plus className="size-4" />
+                    新建项目
+                  </Button>
                 )}
               </div>
             </div>
           ) : (
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(360px,1fr))] gap-4">
-              {visibleTasks.map(renderTaskCard)}
-            </div>
+            <>
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card px-3 py-2 shadow-xs">
+                <div className="flex min-w-0 flex-1 items-center gap-3">
+                  <div className="relative w-[280px] max-w-full">
+                    <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                    <Input
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                      placeholder="按任务名称搜索"
+                      className="pl-8"
+                    />
+                  </div>
+                  {selectableVisible.length > 0 && (
+                    <label className="flex cursor-pointer items-center gap-2 text-[12.5px] text-muted-foreground">
+                      <Checkbox
+                        checked={allVisibleSelected ? true : someVisibleSelected ? "indeterminate" : false}
+                        onCheckedChange={(checked) => {
+                          if (checked) {
+                            setSelectedIds((prev) => [
+                              ...prev,
+                              ...selectableVisible.map((t) => t.id).filter((id) => !prev.includes(id)),
+                            ]);
+                          } else {
+                            setSelectedIds((prev) =>
+                              prev.filter((id) => !selectableVisible.some((t) => t.id === id)),
+                            );
+                          }
+                        }}
+                      />
+                      全选当前列表
+                    </label>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {selectedIds.length > 0 && (
+                    <>
+                      <span className="text-[12.5px] text-muted-foreground">已选 {selectedIds.length} 项</span>
+                      <Button size="sm" onClick={handleOpenBatch}>
+                        <Rocket className="size-3.5" />
+                        批量部署
+                      </Button>
+                      <Button variant="outline" size="sm" onClick={() => setSelectedIds([])}>
+                        取消选择
+                      </Button>
+                    </>
+                  )}
+                  <Button size="sm" onClick={openAddTask}>
+                    <Plus className="size-3.5" />
+                    新建任务
+                  </Button>
+                </div>
+              </div>
+
+              {visibleTasks.length === 0 ? (
+                <div className="flex min-h-[420px] items-center justify-center rounded-xl border border-dashed border-border bg-card">
+                  <div className="flex flex-col items-center gap-2 px-6 text-center">
+                    {search ? (
+                      <div className="text-[13px] text-muted-foreground">
+                        没有找到名称包含「{search}」的任务
+                      </div>
+                    ) : (
+                      <>
+                        <div className="text-[14px] font-medium text-foreground">还没有部署任务</div>
+                        <div className="max-w-[420px] text-[12.5px] leading-relaxed text-muted-foreground">
+                          为项目「{activeProject.name}」添加部署任务，配置服务器与目标路径后即可一键部署。
+                        </div>
+                        <Button className="mt-1" onClick={openAddTask}>
+                          <Plus className="size-4" />
+                          新建任务
+                        </Button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(360px,1fr))] gap-4">
+                  {visibleTasks.map(renderTaskCard)}
+                </div>
+              )}
+            </>
           )}
         </section>
       </div>

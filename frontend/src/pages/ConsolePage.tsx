@@ -291,7 +291,7 @@ export default function ConsolePage() {
         </TabsList>
 
         <TabsContent value="current" className="min-h-0 flex-1">
-          <div className="flex h-full min-h-[540px] flex-col gap-3">
+          <div className="flex min-h-0 flex-1 flex-col gap-3">
             {/* 批次信息 */}
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3 shadow-xs">
               {activeBatch ? (
@@ -350,7 +350,7 @@ export default function ConsolePage() {
                 <div className="text-[13px] text-muted-foreground">还没有运行记录，去「部署任务」发起一次部署吧</div>
               </div>
             ) : (
-              <div className="flex min-h-0 flex-1 gap-3">
+              <div className="flex h-[560px] min-h-0 gap-3">
                 {/* 左侧运行列表 */}
                 <aside className="flex w-[290px] shrink-0 flex-col overflow-auto rounded-xl border border-border bg-card p-2 shadow-xs">
                   {batchOrder.map((batchId) => {
@@ -431,7 +431,7 @@ export default function ConsolePage() {
                 </aside>
 
                 {/* 右侧终端输出 */}
-                <section className="flex min-w-0 flex-1 flex-col rounded-xl border border-border bg-card p-3 shadow-xs">
+                <section className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-card p-3 shadow-xs">
                   <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2">
                       <span className="truncate text-[13.5px] font-semibold text-foreground">

@@ -44,8 +44,13 @@ export default function TerminalView({
   useEffect(() => {
     if (!autoScroll) return;
     const el = containerRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [logs.length, autoScroll, keyword]);
+    if (!el) return;
+    // 等浏览器完成本次渲染布局后再滚动到底部。
+    const frame = requestAnimationFrame(() => {
+      el.scrollTop = el.scrollHeight;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [logs, autoScroll, keyword]);
 
   const content = useMemo(() => {
     if (logs.length === 0) {

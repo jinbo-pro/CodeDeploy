@@ -79,15 +79,21 @@ const JAVA_DEFAULTS = {
   elevateToRoot: false,
 };
 
-function emptyForm(projectId: string, serverId: string): TaskFormState {
+const LAST_TASK_TYPE_KEY = "codedeploy.taskType";
+
+function readLastTaskType(): TaskType {
+  return localStorage.getItem(LAST_TASK_TYPE_KEY) === "java" ? "java" : "frontend";
+}
+
+function emptyForm(projectId: string, serverId: string, type: TaskType): TaskFormState {
   return {
     name: "",
     projectId,
     sort: undefined,
-    type: "frontend",
+    type,
     serverId,
-    buildCommand: FRONTEND_DEFAULTS.buildCommand,
-    artifactPath: FRONTEND_DEFAULTS.artifactPath,
+    buildCommand: type === "java" ? JAVA_DEFAULTS.buildCommand : FRONTEND_DEFAULTS.buildCommand,
+    artifactPath: type === "java" ? JAVA_DEFAULTS.artifactPath : FRONTEND_DEFAULTS.artifactPath,
     backup: "none",
     autoCreateDir: false,
     hookProfileId: undefined,
@@ -96,8 +102,8 @@ function emptyForm(projectId: string, serverId: string): TaskFormState {
     deployDirsText: FRONTEND_DEFAULTS.deployDirsText,
     autoExtract: true,
     stripComponents: 1,
-    remotePath: "",
-    restartCommand: "./restart.sh",
+    remotePath: type === "java" ? JAVA_DEFAULTS.remotePath : "",
+    restartCommand: JAVA_DEFAULTS.restartCommand,
     elevateToRoot: false,
   };
 }
@@ -109,7 +115,7 @@ export default function TaskModal({ open, task, defaultProjectId, onCancel }: Ta
   const saveTask = useDataStore((s) => s.saveTask);
   const setPage = useRuntimeStore((s) => s.setPage);
 
-  const [form, setForm] = useState<TaskFormState>(() => emptyForm("", ""));
+  const [form, setForm] = useState<TaskFormState>(() => emptyForm("", "", readLastTaskType()));
   const [errors, setErrors] = useState<FormErrors>({});
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -150,7 +156,7 @@ export default function TaskModal({ open, task, defaultProjectId, onCancel }: Ta
             }),
       });
     } else {
-      setForm(emptyForm(defaultProjectId || projects[0]?.id || "", servers[0]?.id || ""));
+      setForm(emptyForm(defaultProjectId || projects[0]?.id || "", servers[0]?.id || "", readLastTaskType()));
     }
     setErrors({});
   }, [open, task, defaultProjectId, projects, servers]);
@@ -164,6 +170,7 @@ export default function TaskModal({ open, task, defaultProjectId, onCancel }: Ta
 
   const changeType = (nextType: TaskType) => {
     if (nextType === form.type) return;
+    localStorage.setItem(LAST_TASK_TYPE_KEY, nextType);
     setForm((prev) => {
       if (nextType === "java") {
         return {
@@ -513,7 +520,7 @@ export default function TaskModal({ open, task, defaultProjectId, onCancel }: Ta
                 </Field>
                 <Field
                   label="提权切换 root"
-                  extra="开启后通过 su - root 执行重启命令；要求所选服务器已配置 root 密码"
+                  extra="开启后通过 su root 执行重启命令；要求所选服务器已配置 root 密码"
                 >
                   <div className="flex h-9 items-center">
                     <Switch checked={form.elevateToRoot} onCheckedChange={(v) => patch("elevateToRoot", v)} />
