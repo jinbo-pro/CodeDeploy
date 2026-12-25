@@ -19,6 +19,7 @@ const (
 	connectTimeout     = 15 * time.Second
 	defaultCmdTimeout  = 30 * time.Minute
 	restartSilenceWait = 3 * time.Second
+	restartExitMarker  = "__CODEDEPLOY_RESTART_EXIT__:"
 )
 
 // DialSSH 建立 SSH 连接（密码或私钥认证）。
@@ -192,8 +193,12 @@ func TestSSHConnection(target SSHTarget) error {
 
 // RestartJava 执行 Java 重启命令，支持 su root 提权。
 func RestartJava(ctx context.Context, client *ssh.Client, target SSHTarget, jarDir, restartCommand string, elevate bool, onLine LineHandler) error {
-	if strings.TrimSpace(restartCommand) == "" {
+	restartCommand = strings.TrimSpace(restartCommand)
+	if restartCommand == "" {
 		restartCommand = "./restart.sh"
+	}
+	if restartCommand == "./restart.sh" {
+		restartCommand = "bash ./restart.sh"
 	}
 	command := fmt.Sprintf("cd %s && %s", quoteRemoteArg(jarDir), restartCommand)
 	if !elevate || strings.EqualFold(strings.TrimSpace(target.Username), "root") {
@@ -296,6 +301,7 @@ func restartAsRoot(ctx context.Context, client *ssh.Client, rootPassword, comman
 
 	var pending string // 尚未以换行结束的输出片段
 	var recent string  // 最近输出，用于识别不带换行的提示符
+	restartExitCode := -1
 	emitLines := func(text string) {
 		pending += text
 		for {
@@ -305,6 +311,13 @@ func restartAsRoot(ctx context.Context, client *ssh.Client, rootPassword, comman
 			}
 			line := strings.TrimRight(pending[:idx], "\r")
 			pending = pending[idx+1:]
+			if idx := strings.Index(line, restartExitMarker); idx >= 0 {
+				var code int
+				if _, err := fmt.Sscanf(line[idx+len(restartExitMarker):], "%d", &code); err == nil {
+					restartExitCode = code
+				}
+				line = strings.TrimSpace(line[:idx])
+			}
 			if strings.TrimSpace(line) != "" && onLine != nil {
 				onLine("stdout", line)
 			}
@@ -339,6 +352,12 @@ func restartAsRoot(ctx context.Context, client *ssh.Client, rootPassword, comman
 		case chunk := <-chunks:
 			lastOutput = time.Now()
 			emitLines(chunk)
+			if restartExitCode >= 0 {
+				if restartExitCode != 0 {
+					return fmt.Errorf("重启命令执行失败（退出码 %d）", restartExitCode)
+				}
+				return nil
+			}
 			recent += chunk
 			if len(recent) > 8192 {
 				recent = recent[len(recent)-8192:]
@@ -367,11 +386,6 @@ func restartAsRoot(ctx context.Context, client *ssh.Client, rootPassword, comman
 				shellReady = true
 				commandSent = true
 				recent = ""
-				if err := send(command + "\n"); err != nil {
-					return fmt.Errorf("写入重启命令失败：%w", err)
-				}
-				lastOutput = time.Now()
-			}
-		}
-	}
-}
+				statusCommand := command + "\n__codedeploy_status=$?; echo " + restartExitMarker + "$__codedeploy_status; exit $__codedeploy_status\n"
+				if err := send(statusCommand); err != nil {
+"\n"); err != nil {
