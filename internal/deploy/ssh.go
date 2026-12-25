@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -202,11 +203,36 @@ func RestartJava(ctx context.Context, client *ssh.Client, target SSHTarget, jarD
 	if strings.TrimSpace(target.RootPassword) == "" {
 		return errors.New("任务开启了提权切换 root，但所选服务器未配置 root 密码")
 	}
-	return restartAsRoot(ctx, client, target.RootPassword, jarDir, command, onLine)
+	return restartAsRoot(ctx, client, target.RootPassword, command, onLine)
+}
+
+var ansiEscapeRe = regexp.MustCompile(`\x1b\[[0-9;?]*[ -/]*[@-~]`)
+
+func stripANSI(s string) string {
+	return ansiEscapeRe.ReplaceAllString(s, "")
+}
+
+// passwordPromptRe 匹配 su 的密码提示行（如 "Password: "、"密码："）。
+var passwordPromptRe = regexp.MustCompile(`(?i)(password|passwd|密码|口令)[^:：\n]{0,32}[:：]\s*$`)
+
+func looksLikePasswordPrompt(line string) bool {
+	return passwordPromptRe.MatchString(line)
+}
+
+// lastNonEmptyLine 返回最近输出中最后一个非空行（去除 ANSI 控制序列）。
+func lastNonEmptyLine(text string) string {
+	text = stripANSI(text)
+	lines := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
+	for i := len(lines) - 1; i >= 0; i-- {
+		if line := strings.TrimSpace(lines[i]); line != "" {
+			return line
+		}
+	}
+	return ""
 }
 
 // restartAsRoot 通过 PTY 交互式 su root 执行重启命令。
-func restartAsRoot(ctx context.Context, client *ssh.Client, rootPassword, jarDir, command string, onLine LineHandler) error {
+func restartAsRoot(ctx context.Context, client *ssh.Client, rootPassword, command string, onLine LineHandler) error {
 	session, err := client.NewSession()
 	if err != nil {
 		return fmt.Errorf("创建 SSH 会话失败：%w", err)
@@ -233,18 +259,16 @@ func restartAsRoot(ctx context.Context, client *ssh.Client, rootPassword, jarDir
 		return fmt.Errorf("启动远程 Shell 失败：%w", err)
 	}
 
-	lines := make(chan string, 256)
+	// 按块读取输出：su 的密码提示符（如 "Password: "）末尾没有换行，按行读取会一直阻塞。
+	chunks := make(chan string, 256)
 	var wg sync.WaitGroup
 	readPipe := func(reader io.Reader) {
 		defer wg.Done()
-		buf := bufio.NewReaderSize(reader, 32*1024)
+		buf := make([]byte, 4096)
 		for {
-			chunk, readErr := buf.ReadString('\n')
-			if chunk != "" {
-				text := strings.TrimRight(chunk, "\r\n")
-				if text != "" {
-					lines <- text
-				}
+			n, readErr := reader.Read(buf)
+			if n > 0 {
+				chunks <- string(buf[:n])
 			}
 			if readErr != nil {
 				return
@@ -265,17 +289,33 @@ func restartAsRoot(ctx context.Context, client *ssh.Client, rootPassword, jarDir
 		return fmt.Errorf("写入 su 命令失败：%w", err)
 	}
 
-	passwordSent := false
-	authFailed := false
-	shellReady := false
-	commandSent := false
-	lastOutput := time.Now()
-	deadline := time.Now().Add(60 * time.Second)
-
 	send := func(text string) error {
 		_, err := io.WriteString(stdin, text)
 		return err
 	}
+
+	var pending string // 尚未以换行结束的输出片段
+	var recent string  // 最近输出，用于识别不带换行的提示符
+	emitLines := func(text string) {
+		pending += text
+		for {
+			idx := strings.IndexByte(pending, '\n')
+			if idx < 0 {
+				break
+			}
+			line := strings.TrimRight(pending[:idx], "\r")
+			pending = pending[idx+1:]
+			if strings.TrimSpace(line) != "" && onLine != nil {
+				onLine("stdout", line)
+			}
+		}
+	}
+
+	passwordSent := false
+	shellReady := false
+	commandSent := false
+	lastOutput := time.Now()
+	deadline := time.Now().Add(60 * time.Second)
 
 	ticker := time.NewTicker(200 * time.Millisecond)
 	defer ticker.Stop()
@@ -296,38 +336,42 @@ func restartAsRoot(ctx context.Context, client *ssh.Client, rootPassword, jarDir
 				}
 				return nil
 			}
-		case text := <-lines:
+		case chunk := <-chunks:
 			lastOutput = time.Now()
-			lower := strings.ToLower(text)
-			if onLine != nil {
-				onLine("stdout", text)
+			emitLines(chunk)
+			recent += chunk
+			if len(recent) > 8192 {
+				recent = recent[len(recent)-8192:]
 			}
-			if !passwordSent {
-				if strings.Contains(lower, "password") || strings.Contains(text, "密码") || strings.Contains(text, "口令") {
-					passwordSent = true
-					if err := send(rootPassword + "\n"); err != nil {
-						return fmt.Errorf("写入 root 密码失败：%w", err)
-					}
+			line := lastNonEmptyLine(recent)
+			if line == "" {
+				continue
+			}
+			if !passwordSent && looksLikePasswordPrompt(line) {
+				passwordSent = true
+				recent = ""
+				if err := send(rootPassword + "\n"); err != nil {
+					return fmt.Errorf("写入 root 密码失败：%w", err)
 				}
 				continue
 			}
-			if !shellReady {
+			if passwordSent && !shellReady {
+				lower := strings.ToLower(stripANSI(recent))
 				if strings.Contains(lower, "authentication failure") || strings.Contains(lower, "incorrect password") ||
-					strings.Contains(lower, "su: ") && strings.Contains(lower, "failure") || strings.Contains(text, "认证失败") {
-					authFailed = true
+					strings.Contains(lower, "password incorrect") || strings.Contains(lower, "su: permission denied") ||
+					strings.Contains(lower, "failure") || strings.Contains(lower, "认证失败") || strings.Contains(lower, "密码错误") {
 					return errors.New("su root 认证失败，请检查服务器 root 密码")
 				}
-				if strings.HasSuffix(strings.TrimSpace(text), "#") {
-					shellReady = true
-					commandSent = true
-					if err := send("cd "+quoteRemoteArg(jarDir)+" && "+command+"\n"); err != nil {
-						return fmt.Errorf("写入重启命令失败：%w", err)
-					}
-					lastOutput = time.Now()
-				}
-				continue
 			}
-			_ = authFailed
+			if !shellReady && strings.HasSuffix(line, "#") {
+				shellReady = true
+				commandSent = true
+				recent = ""
+				if err := send(command + "\n"); err != nil {
+					return fmt.Errorf("写入重启命令失败：%w", err)
+				}
+				lastOutput = time.Now()
+			}
 		}
 	}
 }
