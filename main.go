@@ -61,6 +61,7 @@ func main() {
 		Height:           860,
 		MinWidth:         1100,
 		MinHeight:        700,
+		StartState:       application.WindowStateMaximised,
 		BackgroundColour: application.NewRGB(245, 247, 246),
 		URL:              "/",
 		Mac: application.MacWindow{
