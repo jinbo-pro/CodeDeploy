@@ -1,0 +1,15 @@
+{
+	"fixed": {
+		"file_version": "1.0.0"
+	},
+	"info": {
+		"0409": {
+			"ProductVersion": "1.0.0",
+			"CompanyName": "CodeDeploy",
+			"FileDescription": "CodeDeploy - Windows 桌面部署工具",
+			"LegalCopyright": "© 2026, CodeDeploy",
+			"ProductName": "CodeDeploy",
+			"Comments": "项目部署工具"
+		}
+	}
+}

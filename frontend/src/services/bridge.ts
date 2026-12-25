@@ -1,0 +1,74 @@
+import { DeployService, NotifyService, ServerService, SystemService } from "../../bindings/codedeploy/internal/app";
+import type { AppPaths, FileFilter } from "../../bindings/codedeploy/internal/app/models";
+import type { DeployRequest, DeployResult, HookPlan, HookSpec, SSHTarget } from "../../bindings/codedeploy/internal/deploy/models";
+
+export type { AppPaths, FileFilter, DeployRequest, DeployResult, HookPlan, HookSpec, SSHTarget };
+
+export function errorMessage(error: unknown): string {
+  if (!error) return "未知错误";
+  if (typeof error === "string") return error;
+  if (error instanceof Error) return error.message || String(error);
+  const anyError = error as { message?: string; error?: string };
+  if (typeof anyError.message === "string") return anyError.message;
+  if (typeof anyError.error === "string") return anyError.error;
+  try {
+    return JSON.stringify(error);
+  } catch {
+    return String(error);
+  }
+}
+
+export async function getPaths(): Promise<AppPaths> {
+  return SystemService.GetPaths();
+}
+
+export async function selectDirectory(title = "选择目录"): Promise<string> {
+  const result = await SystemService.SelectDirectory(title);
+  return result || "";
+}
+
+export async function selectFile(title = "选择文件", filters: FileFilter[] = []): Promise<string> {
+  const result = await SystemService.SelectFile(title, filters.length > 0 ? filters : null);
+  return result || "";
+}
+
+export async function selectSavePath(title: string, defaultName: string): Promise<string> {
+  const result = await SystemService.SelectSavePath(title, defaultName);
+  return result || "";
+}
+
+export async function readTextFile(path: string): Promise<string> {
+  return SystemService.ReadTextFile(path);
+}
+
+export async function writeTextFile(path: string, content: string): Promise<void> {
+  await SystemService.WriteTextFile(path, content);
+}
+
+export async function openInExplorer(path: string): Promise<void> {
+  await SystemService.OpenInExplorer(path);
+}
+
+export async function ensureDir(path: string): Promise<void> {
+  await SystemService.EnsureDir(path);
+}
+
+export async function removeFile(path: string): Promise<void> {
+  await SystemService.RemoveFile(path);
+}
+
+export async function testConnection(target: SSHTarget): Promise<void> {
+  await ServerService.TestConnection(target);
+}
+
+export async function runDeploy(req: DeployRequest): Promise<DeployResult> {
+  return DeployService.RunDeploy(req);
+}
+
+export async function cancelDeploy(runId: string): Promise<void> {
+  await DeployService.CancelDeploy(runId);
+}
+
+export async function notify(title: string, body: string): Promise<void> {
+  await NotifyService.Notify(title, body);
+}

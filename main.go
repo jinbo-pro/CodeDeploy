@@ -1,0 +1,76 @@
+package main
+
+import (
+	"embed"
+	"log"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
+
+	"codedeploy/internal/app"
+	"codedeploy/internal/deploy"
+)
+
+// Wails 使用 Go 的 embed 把前端构建产物打进二进制。
+//
+//go:embed all:frontend/dist
+var assets embed.FS
+
+func main() {
+	paths := app.ResolvePaths()
+
+	var wailsApp *application.App
+	getApp := func() *application.App { return wailsApp }
+
+	engine := deploy.NewEngine(deploy.EngineOptions{
+		Emit: func(name string, data any) {
+			if wailsApp != nil {
+				wailsApp.Event.Emit(name, data)
+			}
+		},
+		Notify: func(title, body string) {
+			notify := &app.NotifyService{}
+			_ = notify.Notify(title, body)
+		},
+		DefaultBackupDir: paths.DefaultBackupDir,
+		LogsDir:          paths.LogsDir,
+		TempDir:          paths.TempDir,
+	})
+
+	appInstance := application.New(application.Options{
+		Name:        "CodeDeploy",
+		Description: "基于 Wails3 的 Windows 桌面部署工具",
+		Services: []application.Service{
+			application.NewService(app.NewSystemService(paths, getApp)),
+			application.NewService(&app.ServerService{}),
+			application.NewService(&app.DeployService{Engine: engine}),
+			application.NewService(&app.NotifyService{}),
+		},
+		Assets: application.AssetOptions{
+			Handler: application.AssetFileServerFS(assets),
+		},
+		Mac: application.MacOptions{
+			ApplicationShouldTerminateAfterLastWindowClosed: true,
+		},
+	})
+	wailsApp = appInstance
+
+	appInstance.Window.NewWithOptions(application.WebviewWindowOptions{
+		Name:             "main",
+		Title:            "CodeDeploy",
+		Width:            1360,
+		Height:           860,
+		MinWidth:         1100,
+		MinHeight:        700,
+		BackgroundColour: application.NewRGB(245, 247, 246),
+		URL:              "/",
+		Mac: application.MacWindow{
+			InvisibleTitleBarHeight: 50,
+			Backdrop:                application.MacBackdropTranslucent,
+			TitleBar:                application.MacTitleBarHiddenInset,
+		},
+	})
+
+	if err := appInstance.Run(); err != nil {
+		log.Fatal(err)
+	}
+}
