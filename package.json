@@ -1,7 +1,7 @@
 {
   "name": "codedeploy",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "基于 Wails 3 + Go + React 的 Windows 桌面部署工具",
   "type": "module",
   "engines": {
@@ -16,6 +16,7 @@
     "dev:frontend": "npm --prefix frontend run dev",
     "build:frontend": "npm --prefix frontend run build",
     "typecheck": "npm --prefix frontend run typecheck",
-    "generate:bindings": "wails3 generate bindings -ts -i -clean=true"
+    "generate:bindings": "wails3 generate bindings -ts -i -clean=true",
+    "bump-version": "node tooling/bump-version.mjs"
   }
 }
