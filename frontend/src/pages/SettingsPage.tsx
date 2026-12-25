@@ -1,35 +1,36 @@
 import { useEffect, useState } from "react";
 import {
-  App,
-  Button,
-  Card,
-  Checkbox,
-  Descriptions,
-  Form,
-  Input,
-  InputNumber,
-  Modal,
-  Radio,
-  Space,
-  Switch,
-  Table,
-  Tag,
-  Typography,
-} from "antd";
-import {
-  DeleteOutlined,
-  DownloadOutlined,
-  ExportOutlined,
-  FolderOpenOutlined,
-  ImportOutlined,
-  ReloadOutlined,
-  SettingOutlined,
-  UploadOutlined,
-  WarningOutlined,
-} from "@ant-design/icons";
-import type { ColumnsType } from "antd/es/table";
+  AlertTriangle,
+  Download,
+  FolderOpen,
+  RefreshCw,
+  RotateCcw,
+  Settings as SettingsIcon,
+  Trash2,
+  Upload,
+} from "lucide-react";
+import { toast } from "sonner";
 import Logo from "../components/Logo";
+import { Badge } from "../components/ui/badge";
+import { Button } from "../components/ui/button";
+import { Card } from "../components/ui/card";
+import { Checkbox } from "../components/ui/checkbox";
+import { confirm } from "../components/ui/confirm";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "../components/ui/dialog";
+import { Field } from "../components/ui/field";
+import { Input, InputGroup } from "../components/ui/input";
+import { InputNumber } from "../components/ui/input-number";
+import { Switch } from "../components/ui/switch";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
 import * as bridge from "../services/bridge";
+import { formatBytes, formatTime } from "../services/format";
 import {
   buildExportPayload,
   importPayload,
@@ -37,38 +38,55 @@ import {
   validateImportPayload,
   type ExportPayload,
 } from "../services/importExport";
-import { formatBytes, formatTime } from "../services/format";
 import { useDataStore } from "../stores/dataStore";
 import { useRuntimeStore } from "../stores/runtimeStore";
 import type { BackupRecord, ImportSummary } from "../types";
 
+const BACKUP_PAGE_SIZE = 8;
+
+function InfoRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="grid grid-cols-[110px_1fr] gap-3 border-b border-border/70 px-3 py-2 text-[12.5px] last:border-b-0">
+      <div className="text-muted-foreground">{label}</div>
+      <div className="min-w-0 break-all text-foreground">{children}</div>
+    </div>
+  );
+}
+
 export default function SettingsPage() {
-  const { message, modal } = App.useApp();
   const settings = useDataStore((s) => s.settings);
   const paths = useDataStore((s) => s.paths);
   const backupRecords = useDataStore((s) => s.backupRecords);
   const saveSettings = useDataStore((s) => s.saveSettings);
   const deleteBackupRecord = useDataStore((s) => s.deleteBackupRecord);
   const clearAllData = useDataStore((s) => s.clearAllData);
-  const resetMemory = useDataStore((s) => s.resetMemory);
 
-  const [form] = Form.useForm<{ backupDir: string; parallelConcurrency: number; serialFailFast: boolean }>();
+  const [backupDir, setBackupDir] = useState("");
+  const [parallelConcurrency, setParallelConcurrency] = useState<number | undefined>(3);
+  const [serialFailFast, setSerialFailFast] = useState(true);
+  const [formError, setFormError] = useState<{ concurrency?: string }>({});
   const [savingBackup, setSavingBackup] = useState(false);
+
   const [exportOpen, setExportOpen] = useState(false);
   const [includeServers, setIncludeServers] = useState(false);
   const [exporting, setExporting] = useState(false);
+
   const [importing, setImporting] = useState(false);
   const [importPayloadData, setImportPayloadData] = useState<ExportPayload | null>(null);
   const [importPreviewOpen, setImportPreviewOpen] = useState(false);
   const [importSummary, setImportSummary] = useState<ImportSummary | null>(null);
 
+  const [deletingRecord, setDeletingRecord] = useState<BackupRecord | null>(null);
+  const [deleteBackupFile, setDeleteBackupFile] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [backupPage, setBackupPage] = useState(1);
+
   useEffect(() => {
-    form.setFieldsValue({
-      backupDir: settings.backupDir,
-      parallelConcurrency: settings.parallelConcurrency,
-      serialFailFast: settings.serialFailFast,
-    });
-  }, [settings, form]);
+    setBackupDir(settings.backupDir);
+    setParallelConcurrency(settings.parallelConcurrency);
+    setSerialFailFast(settings.serialFailFast);
+    setFormError({});
+  }, [settings]);
 
   const defaultBackupDir = paths?.defaultBackupDir || "%APPDATA%\\CodeDeploy\\backups";
   const effectiveBackupDir = settings.backupDir || defaultBackupDir;
@@ -76,55 +94,54 @@ export default function SettingsPage() {
   const pickBackupDir = async () => {
     try {
       const dir = await bridge.selectDirectory("选择本地备份目录");
-      if (dir) form.setFieldValue("backupDir", dir);
+      if (dir) setBackupDir(dir);
     } catch (error) {
-      message.error(`选择目录失败：${bridge.errorMessage(error)}`);
+      toast.error(`选择目录失败：${bridge.errorMessage(error)}`);
     }
   };
 
   const handleSaveBackup = async () => {
-    let values: { backupDir: string; parallelConcurrency: number; serialFailFast: boolean };
-    try {
-      values = await form.validateFields();
-    } catch {
+    const num = Number(parallelConcurrency);
+    if (!Number.isInteger(num) || num < 1 || num > 20) {
+      setFormError({ concurrency: "并发数范围为 1-20" });
       return;
     }
+    setFormError({});
     setSavingBackup(true);
     try {
       await saveSettings({
-        backupDir: (values.backupDir || "").trim(),
-        parallelConcurrency: Number(values.parallelConcurrency) || 3,
-        serialFailFast: Boolean(values.serialFailFast),
+        backupDir: backupDir.trim(),
+        parallelConcurrency: num,
+        serialFailFast,
       });
-      message.success("设置已保存");
+      toast.success("设置已保存");
     } catch (error) {
-      message.error(`保存失败：${bridge.errorMessage(error)}`);
+      toast.error(`保存失败：${bridge.errorMessage(error)}`);
     } finally {
       setSavingBackup(false);
     }
   };
 
   const handleResetBackupDir = () => {
-    form.setFieldValue("backupDir", "");
-    message.info("已恢复为默认私有目录，点击「保存设置」生效");
+    setBackupDir("");
+    toast.info("已恢复为默认私有目录，点击「保存设置」生效");
   };
 
   const handleOpenBackupDir = async () => {
     try {
-      const dir = effectiveBackupDir;
-      await bridge.ensureDir(dir);
-      await bridge.openInExplorer(dir);
+      await bridge.ensureDir(effectiveBackupDir);
+      await bridge.openInExplorer(effectiveBackupDir);
     } catch (error) {
-      message.error(`打开目录失败：${bridge.errorMessage(error)}`);
+      toast.error(`打开目录失败：${bridge.errorMessage(error)}`);
     }
   };
 
   const handleToggleNotify = async (checked: boolean) => {
     try {
       await saveSettings({ notifyOnFinish: checked });
-      message.success(checked ? "已开启任务完成通知" : "已关闭任务完成通知");
+      toast.success(checked ? "已开启任务完成通知" : "已关闭任务完成通知");
     } catch (error) {
-      message.error(`保存失败：${bridge.errorMessage(error)}`);
+      toast.error(`保存失败：${bridge.errorMessage(error)}`);
     }
   };
 
@@ -132,41 +149,26 @@ export default function SettingsPage() {
     try {
       await bridge.openInExplorer(record.filePath);
     } catch (error) {
-      message.error(`打开失败：${bridge.errorMessage(error)}`);
+      toast.error(`打开失败：${bridge.errorMessage(error)}`);
     }
   };
 
-  const handleDeleteBackupRecord = (record: BackupRecord) => {
-    let deleteFile = false;
-    modal.confirm({
-      title: "删除备份记录",
-      content: (
-        <div className="flex flex-col gap-2">
-          <span>确定删除备份记录「{record.fileName}」吗？</span>
-          <Checkbox
-            onChange={(e) => {
-              deleteFile = e.target.checked;
-            }}
-          >
-            同时删除本地备份文件（不可恢复）
-          </Checkbox>
-        </div>
-      ),
-      okText: "删除",
-      okButtonProps: { danger: true },
-      cancelText: "取消",
-      onOk: async () => {
-        try {
-          if (deleteFile) {
-            await bridge.removeFile(record.filePath);
-          }
-          await deleteBackupRecord(record.id);
-          message.success(deleteFile ? "记录与备份文件已删除" : "备份记录已删除");
-        } catch (error) {
-          message.error(`删除失败：${bridge.errorMessage(error)}`);
-        }
-      },
-    });
+  const handleConfirmDeleteRecord = async () => {
+    if (!deletingRecord) return;
+    setDeleting(true);
+    try {
+      if (deleteBackupFile) {
+        await bridge.removeFile(deletingRecord.filePath);
+      }
+      await deleteBackupRecord(deletingRecord.id);
+      toast.success(deleteBackupFile ? "记录与备份文件已删除" : "备份记录已删除");
+      setDeletingRecord(null);
+      setDeleteBackupFile(false);
+    } catch (error) {
+      toast.error(`删除失败：${bridge.errorMessage(error)}`);
+    } finally {
+      setDeleting(false);
+    }
   };
 
   const handleExport = async () => {
@@ -175,20 +177,15 @@ export default function SettingsPage() {
       const content = await buildExportPayload(includeServers);
       const now = new Date();
       const pad = (n: number) => String(n).padStart(2, "0");
-      const defaultName = `codedeploy-backup-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(
-        now.getDate(),
-      )}.json`;
+      const defaultName = `codedeploy-backup-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}.json`;
       const path = await bridge.selectSavePath("导出 CodeDeploy 数据", defaultName);
-      if (!path) {
-        setExporting(false);
-        return;
-      }
+      if (!path) return;
       await bridge.writeTextFile(path, content);
-      message.success(`数据已导出：${path}`);
+      toast.success(`数据已导出：${path}`);
       setExportOpen(false);
       setIncludeServers(false);
     } catch (error) {
-      message.error(`导出失败：${bridge.errorMessage(error)}`);
+      toast.error(`导出失败：${bridge.errorMessage(error)}`);
     } finally {
       setExporting(false);
     }
@@ -205,7 +202,7 @@ export default function SettingsPage() {
       setImportPayloadData(payload);
       setImportPreviewOpen(true);
     } catch (error) {
-      message.error(`读取导入文件失败：${bridge.errorMessage(error)}`);
+      toast.error(`读取导入文件失败：${bridge.errorMessage(error)}`);
     }
   };
 
@@ -218,33 +215,31 @@ export default function SettingsPage() {
       setImportPayloadData(null);
       setImportSummary(summary);
     } catch (error) {
-      message.error(`导入失败：${bridge.errorMessage(error)}`);
+      toast.error(`导入失败：${bridge.errorMessage(error)}`);
     } finally {
       setImporting(false);
     }
   };
 
   const handleClearAll = () => {
-    modal.confirm({
+    confirm({
       title: "清空全部数据",
       content: "将清空本机全部项目、任务、服务器、钩子方案、设置、备份记录与部署历史（不会删除本地备份文件）。",
       okText: "继续",
-      okButtonProps: { danger: true },
-      cancelText: "取消",
+      danger: true,
       onOk: () => {
-        modal.confirm({
+        confirm({
           title: "再次确认清空",
           content: "此操作不可恢复，确定清空全部数据吗？",
           okText: "确认清空",
-          okButtonProps: { danger: true },
-          cancelText: "取消",
+          danger: true,
           onOk: async () => {
             try {
               await clearAllData();
               useRuntimeStore.getState().clearRuns();
-              message.success("全部数据已清空");
+              toast.success("全部数据已清空");
             } catch (error) {
-              message.error(`清空失败：${bridge.errorMessage(error)}`);
+              toast.error(`清空失败：${bridge.errorMessage(error)}`);
             }
           },
         });
@@ -254,179 +249,244 @@ export default function SettingsPage() {
 
   const preview = importPayloadData ? previewImportPayload(importPayloadData) : null;
 
-  const backupColumns: ColumnsType<BackupRecord> = [
-    { title: "版本", dataIndex: "version", width: 100, render: (v: string) => <span className="font-mono">{v}</span> },
-    { title: "文件名", dataIndex: "fileName", ellipsis: true },
-    { title: "任务", dataIndex: "taskName", width: 140, ellipsis: true },
-    { title: "项目", dataIndex: "projectName", width: 120, ellipsis: true },
-    { title: "大小", dataIndex: "size", width: 90, render: (v: number) => formatBytes(v) },
-    { title: "备份时间", dataIndex: "createdAt", width: 165, render: (v: number) => formatTime(v) },
-    {
-      title: "操作",
-      key: "actions",
-      width: 180,
-      fixed: "right",
-      render: (_, record) => (
-        <Space size={2}>
-          <Button type="text" size="small" icon={<FolderOpenOutlined />} onClick={() => handleOpenBackupRecord(record)}>
-            所在目录
-          </Button>
-          <Button type="text" size="small" danger icon={<DeleteOutlined />} onClick={() => handleDeleteBackupRecord(record)}>
-            删除
-          </Button>
-        </Space>
-      ),
-    },
-  ];
+  const sortedRecords = [...backupRecords].sort((a, b) => b.createdAt - a.createdAt);
+  const totalBackupPages = Math.max(1, Math.ceil(sortedRecords.length / BACKUP_PAGE_SIZE));
+  const safeBackupPage = Math.min(backupPage, totalBackupPages);
+  const pagedRecords = sortedRecords.slice(
+    (safeBackupPage - 1) * BACKUP_PAGE_SIZE,
+    safeBackupPage * BACKUP_PAGE_SIZE,
+  );
 
   return (
     <div className="mx-auto max-w-[1100px] px-6 py-5">
       <div className="mb-4">
-        <h1 className="m-0 flex items-center gap-2 text-[20px] font-bold text-[#14432f]">
-          <SettingOutlined className="text-[#187b53]" />
+        <h1 className="m-0 flex items-center gap-2 text-[20px] font-bold text-foreground">
+          <SettingsIcon className="size-5 text-primary" />
           设置
         </h1>
-        <p className="mb-0 mt-1 text-[13px] text-[#6b7c74]">备份目录、批量部署策略、通知、数据导入导出与应用信息。</p>
+        <p className="mb-0 mt-1 text-[13px] text-muted-foreground">备份目录、批量部署策略、通知、数据导入导出与应用信息。</p>
       </div>
 
       <div className="flex flex-col gap-4">
         {/* 备份与批量设置 */}
-        <Card
-          title="备份与批量部署设置"
-          extra={
-            <Button type="primary" size="small" loading={savingBackup} onClick={handleSaveBackup}>
+        <Card className="gap-0 py-0">
+          <div className="flex items-center justify-between border-b border-border/70 px-4 py-3">
+            <div className="text-[14px] font-semibold text-foreground">备份与批量部署设置</div>
+            <Button size="sm" onClick={handleSaveBackup} loading={savingBackup}>
               保存设置
             </Button>
-          }
-        >
-          <Form form={form} layout="vertical" className="mb-0">
-            <Form.Item
+          </div>
+          <div className="flex flex-col gap-4 px-4 py-4">
+            <Field
               label="本地备份目录"
-              name="backupDir"
               extra={
-                <div className="text-xs leading-relaxed text-[#7b8f85]">
-                  留空使用默认私有目录：<code className="rounded bg-[#eef3f0] px-1">{defaultBackupDir}</code>
+                <>
+                  留空使用默认私有目录：<code className="rounded bg-muted px-1">{defaultBackupDir}</code>
                   <br />
-                  备份结构：<code className="rounded bg-[#eef3f0] px-1">&lt;备份目录&gt;/&lt;taskId&gt;/&lt;版本&gt;-&lt;文件名&gt;</code>，
-                  同目录写入 <code className="rounded bg-[#eef3f0] px-1">&lt;版本&gt;.meta.json</code> 元信息（不含密码）。
+                  备份结构：<code className="rounded bg-muted px-1">&lt;备份目录&gt;/&lt;taskId&gt;/&lt;版本&gt;-&lt;文件名&gt;</code>，
+                  同目录写入 <code className="rounded bg-muted px-1">&lt;版本&gt;.meta.json</code> 元信息（不含密码）。
                   版本号格式为 yyMMdd + 两位递增序号，不自动清理旧备份。
-                </div>
+                </>
               }
             >
-              <Input
-                placeholder={defaultBackupDir}
-                addonAfter={
-                  <Space size={0}>
-                    <Button type="text" size="small" icon={<FolderOpenOutlined />} onClick={pickBackupDir}>
-                      浏览目录
-                    </Button>
-                    <Button type="text" size="small" icon={<ReloadOutlined />} onClick={handleResetBackupDir}>
-                      恢复默认
-                    </Button>
-                    <Button type="text" size="small" icon={<ExportOutlined />} onClick={handleOpenBackupDir}>
-                      打开目录
-                    </Button>
-                  </Space>
-                }
-              />
-            </Form.Item>
-            <div className="grid grid-cols-2 gap-x-6">
-              <Form.Item
+              <InputGroup>
+                <Input
+                  value={backupDir}
+                  onChange={(e) => setBackupDir(e.target.value)}
+                  placeholder={defaultBackupDir}
+                />
+                <Button variant="ghost" size="sm" className="rounded-none border-l border-border" onClick={pickBackupDir}>
+                  <FolderOpen className="size-3.5" />
+                  浏览目录
+                </Button>
+                <Button variant="ghost" size="sm" className="rounded-none border-l border-border" onClick={handleResetBackupDir}>
+                  <RotateCcw className="size-3.5" />
+                  恢复默认
+                </Button>
+                <Button variant="ghost" size="sm" className="rounded-none border-l border-border" onClick={handleOpenBackupDir}>
+                  打开目录
+                </Button>
+              </InputGroup>
+            </Field>
+
+            <div className="grid grid-cols-2 gap-x-6 gap-y-3.5">
+              <Field
                 label="批量并行并发上限"
-                name="parallelConcurrency"
+                error={formError.concurrency}
                 extra="并行批量部署时同时执行的任务数量，默认 3"
-                rules={[
-                  {
-                    validator: async (_, value) => {
-                      const num = Number(value);
-                      if (!Number.isInteger(num) || num < 1 || num > 20) {
-                        throw new Error("并发数范围为 1-20");
-                      }
-                    },
-                  },
-                ]}
               >
-                <InputNumber min={1} max={20} className="!w-[140px]" />
-              </Form.Item>
-              <Form.Item
-                label="串行部署失败后终止后续任务"
-                name="serialFailFast"
-                valuePropName="checked"
-                extra="开启：失败即停；关闭：失败后继续执行后续任务"
-              >
-                <Switch />
-              </Form.Item>
+                <InputNumber
+                  value={parallelConcurrency}
+                  onChange={(v) => {
+                    setParallelConcurrency(v);
+                    if (formError.concurrency) setFormError({});
+                  }}
+                  min={1}
+                  max={20}
+                  className="w-[140px]"
+                />
+              </Field>
+              <div className="flex flex-col gap-1.5">
+                <div className="flex h-9 items-center justify-between gap-3">
+                  <span className="text-[12.5px] font-medium text-foreground/85">串行部署失败后终止后续任务</span>
+                  <Switch checked={serialFailFast} onCheckedChange={setSerialFailFast} />
+                </div>
+                <div className="text-[12px] text-muted-foreground">开启：失败即停；关闭：失败后继续执行后续任务</div>
+              </div>
             </div>
-          </Form>
+          </div>
         </Card>
 
         {/* 本地备份记录 */}
-        <Card
-          title="本地备份记录"
-          extra={
-            <span className="text-[12px] text-[#7b8f85]">共 {backupRecords.length} 条，记录保存在本机，不参与数据导出</span>
-          }
-          bodyStyle={{ padding: 0 }}
-        >
-          <Table<BackupRecord>
-            rowKey="id"
-            size="small"
-            columns={backupColumns}
-            dataSource={[...backupRecords].sort((a, b) => b.createdAt - a.createdAt)}
-            pagination={{ pageSize: 8, hideOnSinglePage: true, showSizeChanger: false }}
-            scroll={{ x: 980 }}
-            locale={{ emptyText: <div className="py-6 text-center text-[12.5px] text-[#8a9a93]">暂无本地备份记录</div> }}
-          />
+        <Card className="gap-0 overflow-hidden py-0">
+          <div className="flex items-center justify-between gap-3 border-b border-border/70 px-4 py-3">
+            <div className="text-[14px] font-semibold text-foreground">本地备份记录</div>
+            <span className="text-[12px] text-muted-foreground">共 {backupRecords.length} 条，记录保存在本机，不参与数据导出</span>
+          </div>
+          <Table>
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead className="w-[100px]">版本</TableHead>
+                <TableHead>文件名</TableHead>
+                <TableHead className="w-[140px]">任务</TableHead>
+                <TableHead className="w-[120px]">项目</TableHead>
+                <TableHead className="w-[90px]">大小</TableHead>
+                <TableHead className="w-[165px]">备份时间</TableHead>
+                <TableHead className="text-right">操作</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {pagedRecords.length === 0 ? (
+                <TableRow className="hover:bg-transparent">
+                  <TableCell colSpan={7} className="py-8 text-center text-[12.5px] text-muted-foreground">
+                    暂无本地备份记录
+                  </TableCell>
+                </TableRow>
+              ) : (
+                pagedRecords.map((record) => (
+                  <TableRow key={record.id}>
+                    <TableCell className="font-mono text-[12.5px]">{record.version}</TableCell>
+                    <TableCell className="max-w-[240px] truncate" title={record.fileName}>
+                      {record.fileName}
+                    </TableCell>
+                    <TableCell className="max-w-[140px] truncate" title={record.taskName}>
+                      {record.taskName}
+                    </TableCell>
+                    <TableCell className="max-w-[120px] truncate" title={record.projectName}>
+                      {record.projectName}
+                    </TableCell>
+                    <TableCell>{formatBytes(record.size)}</TableCell>
+                    <TableCell className="text-[12.5px] text-muted-foreground">{formatTime(record.createdAt)}</TableCell>
+                    <TableCell>
+                      <div className="flex items-center justify-end gap-0.5">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-7 px-2 text-[12.5px]"
+                          onClick={() => handleOpenBackupRecord(record)}
+                        >
+                          <FolderOpen className="size-3.5" />
+                          所在目录
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-7 px-2 text-[12.5px] text-destructive hover:bg-destructive/10 hover:text-destructive"
+                          onClick={() => {
+                            setDeletingRecord(record);
+                            setDeleteBackupFile(false);
+                          }}
+                        >
+                          <Trash2 className="size-3.5" />
+                          删除
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
+          {sortedRecords.length > BACKUP_PAGE_SIZE && (
+            <div className="flex items-center justify-between border-t border-border/70 px-3 py-2 text-[12.5px] text-muted-foreground">
+              <span>
+                第 {safeBackupPage} / {totalBackupPages} 页
+              </span>
+              <div className="flex items-center gap-1.5">
+                <Button
+                  variant="outline"
+                  size="xs"
+                  disabled={safeBackupPage <= 1}
+                  onClick={() => setBackupPage((p) => Math.max(1, p - 1))}
+                >
+                  上一页
+                </Button>
+                <Button
+                  variant="outline"
+                  size="xs"
+                  disabled={safeBackupPage >= totalBackupPages}
+                  onClick={() => setBackupPage((p) => Math.min(totalBackupPages, p + 1))}
+                >
+                  下一页
+                </Button>
+              </div>
+            </div>
+          )}
         </Card>
 
         {/* 通知设置 */}
-        <Card title="通知设置">
-          <div className="flex items-center justify-between">
+        <Card className="gap-0 py-0">
+          <div className="border-b border-border/70 px-4 py-3 text-[14px] font-semibold text-foreground">通知设置</div>
+          <div className="flex items-center justify-between gap-4 px-4 py-4">
             <div>
-              <div className="text-[13.5px] font-medium text-[#1f2937]">任务 / 批次完成后发送 Windows 系统通知</div>
-              <div className="mt-0.5 text-[12.5px] text-[#7b8f85]">
+              <div className="text-[13.5px] font-medium text-foreground">任务 / 批次完成后发送 Windows 系统通知</div>
+              <div className="mt-0.5 text-[12.5px] text-muted-foreground">
                 单任务部署、批量部署与连接测试结束后通过系统通知中心提醒；钩子方案中已包含 notify 钩子时不会重复发送。
               </div>
             </div>
-            <Switch checked={settings.notifyOnFinish} onChange={handleToggleNotify} />
+            <Switch checked={settings.notifyOnFinish} onCheckedChange={handleToggleNotify} />
           </div>
         </Card>
 
         {/* 数据管理 */}
-        <Card title="数据管理">
-          <div className="flex flex-col gap-3">
-            <div className="flex items-center justify-between gap-4">
+        <Card className="gap-0 py-0">
+          <div className="border-b border-border/70 px-4 py-3 text-[14px] font-semibold text-foreground">数据管理</div>
+          <div className="flex flex-col">
+            <div className="flex items-center justify-between gap-4 px-4 py-3.5">
               <div>
-                <div className="text-[13.5px] font-medium text-[#1f2937]">导出数据</div>
-                <div className="mt-0.5 text-[12.5px] text-[#7b8f85]">
+                <div className="text-[13.5px] font-medium text-foreground">导出数据</div>
+                <div className="mt-0.5 text-[12.5px] text-muted-foreground">
                   导出项目、任务、钩子方案与设置；服务器数据默认不导出，不包含部署历史与备份记录。
                 </div>
               </div>
-              <Button icon={<DownloadOutlined />} onClick={() => setExportOpen(true)}>
+              <Button variant="outline" onClick={() => setExportOpen(true)}>
+                <Download className="size-4" />
                 导出数据
               </Button>
             </div>
-            <div className="h-px bg-[#eef2f0]" />
-            <div className="flex items-center justify-between gap-4">
+            <div className="mx-4 h-px bg-border/70" />
+            <div className="flex items-center justify-between gap-4 px-4 py-3.5">
               <div>
-                <div className="text-[13.5px] font-medium text-[#1f2937]">导入数据</div>
-                <div className="mt-0.5 text-[12.5px] text-[#7b8f85]">
+                <div className="text-[13.5px] font-medium text-foreground">导入数据</div>
+                <div className="mt-0.5 text-[12.5px] text-muted-foreground">
                   选择导出的 JSON 文件，校验后预览数量；按配置哈希自动去重：相同配置覆盖现有记录，不同配置新增。
                 </div>
               </div>
-              <Button icon={<UploadOutlined />} loading={importing} onClick={handlePickImport}>
+              <Button variant="outline" loading={importing} onClick={handlePickImport}>
+                <Upload className="size-4" />
                 导入数据
               </Button>
             </div>
-            <div className="h-px bg-[#eef2f0]" />
-            <div className="flex items-center justify-between gap-4">
+            <div className="mx-4 h-px bg-border/70" />
+            <div className="flex items-center justify-between gap-4 px-4 py-3.5">
               <div>
-                <div className="text-[13.5px] font-medium text-[#b42318]">清空全部数据</div>
-                <div className="mt-0.5 text-[12.5px] text-[#7b8f85]">
+                <div className="text-[13.5px] font-medium text-destructive">清空全部数据</div>
+                <div className="mt-0.5 text-[12.5px] text-muted-foreground">
                   清空本机 IndexedDB 中的全部数据（不会删除本地备份文件），需要二次确认。
                 </div>
               </div>
-              <Button danger icon={<DeleteOutlined />} onClick={handleClearAll}>
+              <Button variant="outline" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={handleClearAll}>
+                <Trash2 className="size-4" />
                 清空全部数据
               </Button>
             </div>
@@ -434,119 +494,199 @@ export default function SettingsPage() {
         </Card>
 
         {/* 关于 */}
-        <Card title="关于">
-          <div className="flex items-start gap-5">
+        <Card className="gap-0 py-0">
+          <div className="border-b border-border/70 px-4 py-3 text-[14px] font-semibold text-foreground">关于</div>
+          <div className="flex items-start gap-5 px-4 py-4">
             <Logo size={64} />
             <div className="min-w-0 flex-1">
-              <div className="text-[15px] font-semibold text-[#14432f]">CodeDeploy</div>
-              <div className="mt-0.5 text-[12.5px] text-[#7b8f85]">
+              <div className="text-[15px] font-semibold text-foreground">CodeDeploy</div>
+              <div className="mt-0.5 text-[12.5px] text-muted-foreground">
                 基于 Wails3 的 Windows 桌面部署工具 · 版本 1.0.0
               </div>
-              <Descriptions column={1} size="small" className="mt-3">
-                <Descriptions.Item label="数据目录">
+              <div className="mt-3 overflow-hidden rounded-lg border border-border">
+                <InfoRow label="数据目录">
                   <span className="font-mono text-[12px]">{paths?.dataDir || "-"}</span>
-                </Descriptions.Item>
-                <Descriptions.Item label="默认备份目录">
+                </InfoRow>
+                <InfoRow label="默认备份目录">
                   <span className="font-mono text-[12px]">{paths?.defaultBackupDir || "-"}</span>
-                </Descriptions.Item>
-                <Descriptions.Item label="日志目录">
+                </InfoRow>
+                <InfoRow label="日志目录">
                   <span className="font-mono text-[12px]">{paths?.logsDir || "-"}</span>
-                </Descriptions.Item>
-              </Descriptions>
-              <Space size={8} className="mt-1">
+                </InfoRow>
+              </div>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
                 <Button
-                  size="small"
-                  icon={<FolderOpenOutlined />}
-                  onClick={() => paths && bridge.openInExplorer(paths.dataDir).catch((e) => message.error(bridge.errorMessage(e)))}
+                  variant="outline"
+                  size="sm"
+                  onClick={() =>
+                    paths && bridge.openInExplorer(paths.dataDir).catch((e) => toast.error(bridge.errorMessage(e)))
+                  }
                 >
+                  <FolderOpen className="size-3.5" />
                   打开数据目录
                 </Button>
                 <Button
-                  size="small"
-                  icon={<FolderOpenOutlined />}
+                  variant="outline"
+                  size="sm"
                   onClick={async () => {
                     if (!paths) return;
                     try {
                       await bridge.ensureDir(paths.logsDir);
                       await bridge.openInExplorer(paths.logsDir);
                     } catch (e) {
-                      message.error(bridge.errorMessage(e));
+                      toast.error(bridge.errorMessage(e));
                     }
                   }}
                 >
+                  <FolderOpen className="size-3.5" />
                   打开日志目录
                 </Button>
                 <Button
-                  size="small"
+                  variant="outline"
+                  size="sm"
                   onClick={() => {
-                    resetMemory();
                     useDataStore
                       .getState()
                       .loadAll()
-                      .then(() => message.success("数据已重新载入"))
-                      .catch((e) => message.error(bridge.errorMessage(e)));
+                      .then(() => toast.success("数据已重新载入"))
+                      .catch((e) => toast.error(bridge.errorMessage(e)));
                   }}
                 >
+                  <RefreshCw className="size-3.5" />
                   重新载入数据
                 </Button>
-              </Space>
+              </div>
             </div>
           </div>
         </Card>
       </div>
 
       {/* 导出弹窗 */}
-      <Modal
+      <Dialog
         open={exportOpen}
-        title="导出数据"
-        width={520}
-        onCancel={() => setExportOpen(false)}
-        destroyOnClose
-        footer={
-          <Space>
-            <Button onClick={() => setExportOpen(false)}>取消</Button>
-            <Button type="primary" icon={<DownloadOutlined />} loading={exporting} onClick={handleExport}>
+        onOpenChange={(next) => {
+          if (!next) {
+            setExportOpen(false);
+          }
+        }}
+      >
+        <DialogContent className="max-w-[520px]">
+          <DialogHeader>
+            <DialogTitle>导出数据</DialogTitle>
+            <DialogDescription className="sr-only">导出数据选项</DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-3 pt-1">
+            <div className="text-[13px] leading-relaxed text-foreground/85">
+              将导出：项目、部署任务、钩子方案、设置（<code className="rounded bg-muted px-1">schemaVersion: 1</code>）。
+              <br />
+              不会导出：部署历史（含日志）、本地备份记录、本地日志文件。
+            </div>
+            <label className="flex cursor-pointer items-center gap-2 text-[13px]">
+              <Checkbox checked={includeServers} onCheckedChange={setIncludeServers} />
+              同时包含服务器数据（host、用户名、密码、私钥、root 密码等）
+            </label>
+            {includeServers && (
+              <div className="flex items-start gap-2 rounded-md border border-destructive/25 bg-destructive/5 px-3 py-2 text-[12.5px] leading-relaxed text-destructive">
+                <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+                <span>
+                  安全提示：勾选后导出的 JSON 文件将包含服务器明文密码、私钥内容与 root 密码，请妥善保管，切勿提交到公共仓库或发送给不可信的人。
+                </span>
+              </div>
+            )}
+            <Badge variant="success" className="px-2.5 py-1">
+              当前包含：{includeServers ? "项目 / 任务 / 钩子方案 / 设置 / 服务器" : "项目 / 任务 / 钩子方案 / 设置（不含服务器）"}
+            </Badge>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setExportOpen(false)}>
+              取消
+            </Button>
+            <Button onClick={handleExport} loading={exporting}>
+              <Download className="size-3.5" />
               选择保存位置并导出
             </Button>
-          </Space>
-        }
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 删除备份记录弹窗 */}
+      <Dialog
+        open={Boolean(deletingRecord)}
+        onOpenChange={(next) => {
+          if (!next) {
+            setDeletingRecord(null);
+            setDeleteBackupFile(false);
+          }
+        }}
       >
-        <div className="flex flex-col gap-3 pt-2">
-          <div className="text-[13px] leading-relaxed text-[#44564e]">
-            将导出：项目、部署任务、钩子方案、设置（<code>schemaVersion: 1</code>）。
-            <br />
-            不会导出：部署历史（含日志）、本地备份记录、本地日志文件。
-          </div>
-          <Checkbox checked={includeServers} onChange={(e) => setIncludeServers(e.target.checked)}>
-            同时包含服务器数据（host、用户名、密码、私钥、root 密码等）
-          </Checkbox>
-          {includeServers && (
-            <div className="flex items-start gap-2 rounded-[6px] border border-[#f5c2c2] bg-[#fff3f3] px-3 py-2 text-[12.5px] leading-relaxed text-[#b42318]">
-              <WarningOutlined className="mt-0.5" />
-              <span>
-                安全提示：勾选后导出的 JSON 文件将包含服务器明文密码、私钥内容与 root 密码，请妥善保管，切勿提交到公共仓库或发送给不可信的人。
-              </span>
+        <DialogContent className="max-w-[440px]">
+          <DialogHeader>
+            <DialogTitle>删除备份记录</DialogTitle>
+            <DialogDescription className="sr-only">删除备份记录确认</DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-3 pt-1">
+            <div className="text-[13px] text-foreground/85">
+              确定删除备份记录「{deletingRecord?.fileName}」吗？
             </div>
-          )}
-          <Tag color="green" bordered={false} className="!w-fit">
-            当前包含：{includeServers ? "项目 / 任务 / 钩子方案 / 设置 / 服务器" : "项目 / 任务 / 钩子方案 / 设置（不含服务器）"}
-          </Tag>
-        </div>
-      </Modal>
+            <label className="flex cursor-pointer items-center gap-2 text-[13px]">
+              <Checkbox checked={deleteBackupFile} onCheckedChange={setDeleteBackupFile} />
+              同时删除本地备份文件（不可恢复）
+            </label>
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setDeletingRecord(null);
+                setDeleteBackupFile(false);
+              }}
+            >
+              取消
+            </Button>
+            <Button variant="destructive" loading={deleting} onClick={handleConfirmDeleteRecord}>
+              删除
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* 导入预览弹窗 */}
-      <Modal
+      <Dialog
         open={importPreviewOpen}
-        title="导入数据预览"
-        width={480}
-        onCancel={() => {
-          setImportPreviewOpen(false);
-          setImportPayloadData(null);
+        onOpenChange={(next) => {
+          if (!next) {
+            setImportPreviewOpen(false);
+            setImportPayloadData(null);
+          }
         }}
-        destroyOnClose
-        footer={
-          <Space>
+      >
+        <DialogContent className="max-w-[480px]">
+          <DialogHeader>
+            <DialogTitle>导入数据预览</DialogTitle>
+            <DialogDescription className="sr-only">导入数据预览</DialogDescription>
+          </DialogHeader>
+          {preview && (
+            <div className="flex flex-col gap-3 pt-1">
+              <div className="text-[13px] text-foreground/85">
+                文件校验通过（app = CodeDeploy，schemaVersion = 1）。导入规则：相同配置覆盖现有记录，不同配置新增。
+              </div>
+              <div className="overflow-hidden rounded-lg border border-border">
+                <InfoRow label="项目">{preview.projects} 条</InfoRow>
+                <InfoRow label="服务器">
+                  {preview.servers} 条{preview.servers === 0 ? "（文件未包含服务器数据）" : ""}
+                </InfoRow>
+                <InfoRow label="钩子方案">{preview.hookProfiles} 条</InfoRow>
+                <InfoRow label="部署任务">{preview.tasks} 条</InfoRow>
+                <InfoRow label="设置">{preview.hasSettings ? "包含" : "未包含（保持当前设置）"}</InfoRow>
+              </div>
+              <p className="m-0 text-[12px] leading-relaxed text-muted-foreground">
+                导入后任务、服务器、钩子方案的引用关系会自动重映射；已有任务被覆盖时保留原有 id 与运行态（备份版本号等）。
+              </p>
+            </div>
+          )}
+          <DialogFooter>
             <Button
+              variant="outline"
               onClick={() => {
                 setImportPreviewOpen(false);
                 setImportPayloadData(null);
@@ -554,63 +694,42 @@ export default function SettingsPage() {
             >
               取消
             </Button>
-            <Button type="primary" loading={importing} onClick={handleConfirmImport}>
+            <Button loading={importing} onClick={handleConfirmImport}>
               确认导入
             </Button>
-          </Space>
-        }
-      >
-        {preview && (
-          <div className="flex flex-col gap-3 pt-2">
-            <div className="text-[13px] text-[#44564e]">
-              文件校验通过（app = CodeDeploy，schemaVersion = 1）。导入规则：相同配置覆盖现有记录，不同配置新增。
-            </div>
-            <Descriptions column={1} size="small" bordered>
-              <Descriptions.Item label="项目">{preview.projects} 条</Descriptions.Item>
-              <Descriptions.Item label="服务器">
-                {preview.servers} 条{preview.servers === 0 ? "（文件未包含服务器数据）" : ""}
-              </Descriptions.Item>
-              <Descriptions.Item label="钩子方案">{preview.hookProfiles} 条</Descriptions.Item>
-              <Descriptions.Item label="部署任务">{preview.tasks} 条</Descriptions.Item>
-              <Descriptions.Item label="设置">{preview.hasSettings ? "包含" : "未包含（保持当前设置）"}</Descriptions.Item>
-            </Descriptions>
-            <Typography.Text type="secondary" className="text-xs">
-              导入后任务、服务器、钩子方案的引用关系会自动重映射；已有任务被覆盖时保留原有 id 与运行态（备份版本号等）。
-            </Typography.Text>
-          </div>
-        )}
-      </Modal>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* 导入结果弹窗 */}
-      <Modal
-        open={Boolean(importSummary)}
-        title="导入完成"
-        width={440}
-        onCancel={() => setImportSummary(null)}
-        footer={
-          <Button type="primary" onClick={() => setImportSummary(null)}>
-            知道了
-          </Button>
-        }
-      >
-        {importSummary && (
-          <Descriptions column={1} size="small" bordered className="mt-2">
-            <Descriptions.Item label="项目">
-              新增 {importSummary.projects.added} 条，覆盖 {importSummary.projects.updated} 条
-            </Descriptions.Item>
-            <Descriptions.Item label="服务器">
-              新增 {importSummary.servers.added} 条，覆盖 {importSummary.servers.updated} 条
-            </Descriptions.Item>
-            <Descriptions.Item label="钩子方案">
-              新增 {importSummary.hookProfiles.added} 条，覆盖 {importSummary.hookProfiles.updated} 条
-            </Descriptions.Item>
-            <Descriptions.Item label="部署任务">
-              新增 {importSummary.tasks.added} 条，覆盖 {importSummary.tasks.updated} 条
-            </Descriptions.Item>
-            <Descriptions.Item label="设置">{importSummary.settings ? "已覆盖" : "未导入"}</Descriptions.Item>
-          </Descriptions>
-        )}
-      </Modal>
+      <Dialog open={Boolean(importSummary)} onOpenChange={(next) => !next && setImportSummary(null)}>
+        <DialogContent className="max-w-[440px]">
+          <DialogHeader>
+            <DialogTitle>导入完成</DialogTitle>
+            <DialogDescription className="sr-only">导入结果</DialogDescription>
+          </DialogHeader>
+          {importSummary && (
+            <div className="overflow-hidden rounded-lg border border-border">
+              <InfoRow label="项目">
+                新增 {importSummary.projects.added} 条，覆盖 {importSummary.projects.updated} 条
+              </InfoRow>
+              <InfoRow label="服务器">
+                新增 {importSummary.servers.added} 条，覆盖 {importSummary.servers.updated} 条
+              </InfoRow>
+              <InfoRow label="钩子方案">
+                新增 {importSummary.hookProfiles.added} 条，覆盖 {importSummary.hookProfiles.updated} 条
+              </InfoRow>
+              <InfoRow label="部署任务">
+                新增 {importSummary.tasks.added} 条，覆盖 {importSummary.tasks.updated} 条
+              </InfoRow>
+              <InfoRow label="设置">{importSummary.settings ? "已覆盖" : "未导入"}</InfoRow>
+            </div>
+          )}
+          <DialogFooter>
+            <Button onClick={() => setImportSummary(null)}>知道了</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

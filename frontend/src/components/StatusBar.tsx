@@ -1,4 +1,4 @@
-import { LoadingOutlined } from "@ant-design/icons";
+import { Loader2 } from "lucide-react";
 import { useRuntimeStore } from "../stores/runtimeStore";
 
 export default function StatusBar() {
@@ -13,19 +13,19 @@ export default function StatusBar() {
       type="button"
       onClick={() => setPage("console")}
       title="点击进入控制台"
-      className="flex h-[30px] w-full shrink-0 items-center gap-3 border-t border-[#e3eae6] bg-white px-4 text-left text-[12px] text-[#5c6f66] hover:bg-[#f6faf8]"
+      className="flex h-[30px] w-full shrink-0 cursor-pointer items-center gap-3 border-t border-border bg-card px-4 text-left text-[12px] text-muted-foreground transition-colors hover:bg-accent/60"
     >
       <span className="flex items-center gap-1.5">
         {running > 0 ? (
-          <LoadingOutlined className="text-[#187b53]" />
+          <Loader2 className="size-3.5 animate-spin text-primary" />
         ) : (
-          <span className="inline-block h-2 w-2 rounded-full bg-[#9fc4b3]" />
+          <span className="inline-block size-2 rounded-full bg-primary/40" />
         )}
         <span>
-          运行中 <span className="font-semibold text-[#187b53]">{running}</span> 个任务
+          运行中 <span className="font-semibold text-primary">{running}</span> 个任务
         </span>
       </span>
-      <span className="h-3 w-px bg-[#e0e8e4]" />
+      <span className="h-3 w-px bg-border" />
       <span className="truncate">{lastStatusText}</span>
     </button>
   );

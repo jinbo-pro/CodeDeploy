@@ -1,11 +1,24 @@
 import { useEffect, useState } from "react";
-import { App, Button, Form, Input, InputNumber, Modal, Radio, Space, Typography } from "antd";
-import { ImportOutlined } from "@ant-design/icons";
+import { FileInput, PlugZap } from "lucide-react";
+import { toast } from "sonner";
 import { newId } from "../db";
 import * as bridge from "../services/bridge";
 import { buildSSHTarget } from "../services/deploy";
 import { useDataStore } from "../stores/dataStore";
 import type { Server, ServerAuthType } from "../types";
+import { Button } from "./ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "./ui/dialog";
+import { Field } from "./ui/field";
+import { Input, InputGroup, Textarea } from "./ui/input";
+import { InputNumber } from "./ui/input-number";
+import { RadioOptions } from "./ui/radio-group";
 
 interface ServerModalProps {
   open: boolean;
@@ -13,30 +26,43 @@ interface ServerModalProps {
   onCancel: () => void;
 }
 
-interface FormValues {
+interface FormState {
   name: string;
   host: string;
-  port: number;
+  port: number | undefined;
   username: string;
   authType: ServerAuthType;
-  password?: string;
-  privateKey?: string;
-  passphrase?: string;
-  rootPassword?: string;
+  password: string;
+  privateKey: string;
+  passphrase: string;
+  rootPassword: string;
 }
 
+const EMPTY_FORM: FormState = {
+  name: "",
+  host: "",
+  port: 22,
+  username: "",
+  authType: "password",
+  password: "",
+  privateKey: "",
+  passphrase: "",
+  rootPassword: "",
+};
+
+type FormErrors = Partial<Record<"name" | "host" | "port" | "username" | "password" | "privateKey", string>>;
+
 export default function ServerModal({ open, server, onCancel }: ServerModalProps) {
-  const { message } = App.useApp();
   const saveServer = useDataStore((s) => s.saveServer);
-  const [form] = Form.useForm<FormValues>();
+  const [form, setForm] = useState<FormState>(EMPTY_FORM);
+  const [errors, setErrors] = useState<FormErrors>({});
   const [testing, setTesting] = useState(false);
   const [saving, setSaving] = useState(false);
-  const authType = Form.useWatch("authType", form) || "password";
 
   useEffect(() => {
     if (!open) return;
     if (server) {
-      form.setFieldsValue({
+      setForm({
         name: server.name,
         host: server.host,
         port: server.port || 22,
@@ -48,87 +74,91 @@ export default function ServerModal({ open, server, onCancel }: ServerModalProps
         rootPassword: server.rootPassword || "",
       });
     } else {
-      form.setFieldsValue({
-        name: "",
-        host: "",
-        port: 22,
-        username: "",
-        authType: "password",
-        password: "",
-        privateKey: "",
-        passphrase: "",
-        rootPassword: "",
-      });
+      setForm({ ...EMPTY_FORM });
     }
-  }, [open, server, form]);
+    setErrors({});
+  }, [open, server]);
 
-  const toTarget = (values: FormValues) => {
-    const temp: Server = {
-      id: "temp",
-      name: values.name || "temp",
-      host: (values.host || "").trim(),
-      port: Number(values.port) || 22,
-      username: (values.username || "").trim(),
-      authType: values.authType || "password",
-      password: values.password || "",
-      privateKey: values.privateKey || "",
-      passphrase: values.passphrase || "",
-      rootPassword: values.rootPassword || "",
-      createdAt: 0,
-      updatedAt: 0,
-    };
-    return buildSSHTarget(temp);
+  const patch = <K extends keyof FormState>(key: K, value: FormState[K]) => {
+    setForm((prev) => ({ ...prev, [key]: value }));
+    if (errors[key as keyof FormErrors]) {
+      setErrors((prev) => ({ ...prev, [key]: undefined }));
+    }
   };
 
-  const handleTest = async () => {
-    let values: FormValues;
-    try {
-      values = await form.validateFields();
-    } catch {
-      return;
+  const validate = (requireAuth = true): FormErrors => {
+    const next: FormErrors = {};
+    if (!form.name.trim()) next.name = "请输入服务器名称";
+    if (!form.host.trim()) next.host = "请输入主机地址";
+    if (form.port === undefined || !Number.isInteger(form.port) || form.port < 1 || form.port > 65535) {
+      next.port = "端口范围为 1-65535";
     }
+    if (!form.username.trim()) next.username = "请输入用户名";
+    if (requireAuth) {
+      if (form.authType === "password" && !form.password) next.password = "请输入密码";
+      if (form.authType === "privateKey" && !form.privateKey.trim()) next.privateKey = "请粘贴私钥内容或从文件导入";
+    }
+    return next;
+  };
+
+  const toTarget = () =>
+    buildSSHTarget({
+      id: server?.id || "temp",
+      name: form.name || "temp",
+      host: form.host.trim(),
+      port: form.port || 22,
+      username: form.username.trim(),
+      authType: form.authType,
+      password: form.authType === "password" ? form.password : "",
+      privateKey: form.authType === "privateKey" ? form.privateKey : "",
+      passphrase: form.authType === "privateKey" ? form.passphrase : "",
+      rootPassword: form.rootPassword,
+      createdAt: 0,
+      updatedAt: 0,
+    });
+
+  const handleTest = async () => {
+    const nextErrors = validate(true);
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) return;
     setTesting(true);
-    const hide = message.loading("正在测试连接...", 0);
+    const toastId = toast.loading("正在测试连接...");
     try {
-      await bridge.testConnection(toTarget(values));
-      message.success(`连接成功：${values.username}@${values.host}:${values.port || 22}`);
+      await bridge.testConnection(toTarget());
+      toast.success(`连接成功：${form.username.trim()}@${form.host.trim()}:${form.port || 22}`, { id: toastId });
     } catch (error) {
-      message.error(`连接失败：${bridge.errorMessage(error)}`);
+      toast.error(`连接失败：${bridge.errorMessage(error)}`, { id: toastId });
     } finally {
-      hide();
       setTesting(false);
     }
   };
 
   const handleSave = async () => {
-    let values: FormValues;
-    try {
-      values = await form.validateFields();
-    } catch {
-      return;
-    }
+    const nextErrors = validate(true);
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) return;
     setSaving(true);
     try {
       const now = Date.now();
       const record: Server = {
         id: server?.id || newId(),
-        name: values.name.trim(),
-        host: values.host.trim(),
-        port: Number(values.port) || 22,
-        username: values.username.trim(),
-        authType: values.authType,
-        password: values.authType === "password" ? values.password || "" : undefined,
-        privateKey: values.authType === "privateKey" ? values.privateKey || "" : undefined,
-        passphrase: values.authType === "privateKey" ? values.passphrase || "" : undefined,
-        rootPassword: values.rootPassword || undefined,
+        name: form.name.trim(),
+        host: form.host.trim(),
+        port: form.port || 22,
+        username: form.username.trim(),
+        authType: form.authType,
+        password: form.authType === "password" ? form.password : undefined,
+        privateKey: form.authType === "privateKey" ? form.privateKey : undefined,
+        passphrase: form.authType === "privateKey" ? form.passphrase || undefined : undefined,
+        rootPassword: form.rootPassword || undefined,
         createdAt: server?.createdAt || now,
         updatedAt: now,
       };
       await saveServer(record);
-      message.success(server ? "服务器已更新" : "服务器已添加");
+      toast.success(server ? "服务器已更新" : "服务器已添加");
       onCancel();
     } catch (error) {
-      message.error(`保存失败：${bridge.errorMessage(error)}`);
+      toast.error(`保存失败：${bridge.errorMessage(error)}`);
     } finally {
       setSaving(false);
     }
@@ -141,115 +171,133 @@ export default function ServerModal({ open, server, onCancel }: ServerModalProps
       ]);
       if (!selected) return;
       const content = await bridge.readTextFile(selected);
-      form.setFieldValue("privateKey", content);
-      form.setFieldValue("authType", "privateKey");
-      message.success("私钥已导入");
+      setForm((prev) => ({ ...prev, privateKey: content, authType: "privateKey" }));
+      setErrors((prev) => ({ ...prev, privateKey: undefined }));
+      toast.success("私钥已导入");
     } catch (error) {
-      message.error(`导入私钥失败：${bridge.errorMessage(error)}`);
+      toast.error(`导入私钥失败：${bridge.errorMessage(error)}`);
     }
   };
 
   return (
-    <Modal
-      open={open}
-      title={server ? "编辑服务器" : "新增服务器"}
-      width={620}
-      onCancel={onCancel}
-      destroyOnClose
-      maskClosable={false}
-      footer={
-        <div className="flex items-center justify-between">
-          <Button icon={<ImportOutlined />} onClick={handleTest} loading={testing}>
+    <Dialog open={open} onOpenChange={(next) => !next && onCancel()}>
+      <DialogContent className="max-w-[620px]">
+        <DialogHeader>
+          <DialogTitle>{server ? "编辑服务器" : "新增服务器"}</DialogTitle>
+          <DialogDescription className="sr-only">服务器连接配置</DialogDescription>
+        </DialogHeader>
+
+        <div className="flex flex-col gap-3.5 pt-1">
+          <div className="grid grid-cols-2 gap-x-4 gap-y-3.5">
+            <Field label="名称" required error={errors.name}>
+              <Input
+                value={form.name}
+                onChange={(e) => patch("name", e.target.value)}
+                placeholder="例如：测试服务器"
+                maxLength={60}
+              />
+            </Field>
+            <Field label="主机" required error={errors.host}>
+              <Input value={form.host} onChange={(e) => patch("host", e.target.value)} placeholder="例如：192.168.2.253" />
+            </Field>
+            <Field label="端口" required error={errors.port}>
+              <InputNumber value={form.port} onChange={(v) => patch("port", v)} min={1} max={65535} />
+            </Field>
+            <Field label="用户名" required error={errors.username}>
+              <Input
+                value={form.username}
+                onChange={(e) => patch("username", e.target.value)}
+                placeholder="例如：root"
+                autoComplete="off"
+              />
+            </Field>
+          </div>
+
+          <Field label="认证方式">
+            <RadioOptions
+              value={form.authType}
+              onChange={(v) => patch("authType", v as ServerAuthType)}
+              options={[
+                { label: "密码", value: "password" },
+                { label: "私钥", value: "privateKey" },
+              ]}
+            />
+          </Field>
+
+          {form.authType === "password" ? (
+            <Field label="密码" required error={errors.password}>
+              <Input
+                type="password"
+                value={form.password}
+                onChange={(e) => patch("password", e.target.value)}
+                placeholder="服务器登录密码"
+                autoComplete="new-password"
+              />
+            </Field>
+          ) : (
+            <>
+              <Field
+                label={
+                  <span className="flex w-full items-center justify-between">
+                    <span>私钥内容</span>
+                    <Button variant="link" size="xs" className="ml-auto" onClick={handleImportKey}>
+                      <FileInput className="size-3.5" />
+                      从文件导入
+                    </Button>
+                  </span>
+                }
+                required
+                error={errors.privateKey}
+              >
+                <Textarea
+                  value={form.privateKey}
+                  onChange={(e) => patch("privateKey", e.target.value)}
+                  rows={6}
+                  placeholder={"-----BEGIN OPENSSH PRIVATE KEY-----\n...\n-----END OPENSSH PRIVATE KEY-----"}
+                  className="font-mono text-xs"
+                />
+              </Field>
+              <Field label="私钥口令（可选）">
+                <Input
+                  type="password"
+                  value={form.passphrase}
+                  onChange={(e) => patch("passphrase", e.target.value)}
+                  placeholder="私钥有口令时填写"
+                  autoComplete="new-password"
+                />
+              </Field>
+            </>
+          )}
+
+          <Field
+            label="root 密码（可选）"
+            extra="用于 Java 任务「提权切换 root」时执行 su - root，SSH 用户已是 root 时不会使用。"
+          >
+            <Input
+              type="password"
+              value={form.rootPassword}
+              onChange={(e) => patch("rootPassword", e.target.value)}
+              placeholder="未配置则 Java 任务无法开启提权"
+              autoComplete="new-password"
+            />
+          </Field>
+        </div>
+
+        <DialogFooter className="sm:justify-between">
+          <Button variant="outline" onClick={handleTest} loading={testing}>
+            <PlugZap className="size-3.5" />
             测试连接
           </Button>
-          <Space>
-            <Button onClick={onCancel}>取消</Button>
-            <Button type="primary" onClick={handleSave} loading={saving}>
+          <div className="flex items-center gap-2">
+            <Button variant="outline" onClick={onCancel}>
+              取消
+            </Button>
+            <Button onClick={handleSave} loading={saving}>
               保存
             </Button>
-          </Space>
-        </div>
-      }
-    >
-      <Form form={form} layout="vertical" className="pt-2" initialValues={{ port: 22, authType: "password" }}>
-        <div className="grid grid-cols-2 gap-x-4">
-          <Form.Item label="名称" name="name" rules={[{ required: true, message: "请输入服务器名称" }]}>
-            <Input placeholder="例如：测试服务器" maxLength={60} />
-          </Form.Item>
-          <Form.Item label="主机" name="host" rules={[{ required: true, message: "请输入主机地址" }]}>
-            <Input placeholder="例如：192.168.2.253" />
-          </Form.Item>
-          <Form.Item
-            label="端口"
-            name="port"
-            rules={[
-              { required: true, message: "请输入端口" },
-              {
-                validator: async (_, value) => {
-                  const num = Number(value);
-                  if (!Number.isInteger(num) || num < 1 || num > 65535) {
-                    throw new Error("端口范围为 1-65535");
-                  }
-                },
-              },
-            ]}
-          >
-            <InputNumber min={1} max={65535} className="!w-full" />
-          </Form.Item>
-          <Form.Item label="用户名" name="username" rules={[{ required: true, message: "请输入用户名" }]}>
-            <Input placeholder="例如：root" autoComplete="off" />
-          </Form.Item>
-        </div>
-
-        <Form.Item label="认证方式" name="authType">
-          <Radio.Group>
-            <Radio value="password">密码</Radio>
-            <Radio value="privateKey">私钥</Radio>
-          </Radio.Group>
-        </Form.Item>
-
-        {authType === "password" ? (
-          <Form.Item label="密码" name="password" rules={[{ required: true, message: "请输入密码" }]}>
-            <Input.Password placeholder="服务器登录密码" autoComplete="new-password" />
-          </Form.Item>
-        ) : (
-          <>
-            <Form.Item
-              label={
-                <div className="flex w-full items-center justify-between">
-                  <span>私钥内容</span>
-                  <Button type="link" size="small" icon={<ImportOutlined />} onClick={handleImportKey}>
-                    从文件导入
-                  </Button>
-                </div>
-              }
-              name="privateKey"
-              rules={[{ required: true, message: "请粘贴私钥内容或从文件导入" }]}
-            >
-              <Input.TextArea
-                rows={6}
-                placeholder={"-----BEGIN OPENSSH PRIVATE KEY-----\n...\n-----END OPENSSH PRIVATE KEY-----"}
-                className="font-mono text-xs"
-              />
-            </Form.Item>
-            <Form.Item label="私钥口令（可选）" name="passphrase">
-              <Input.Password placeholder="私钥有口令时填写" autoComplete="new-password" />
-            </Form.Item>
-          </>
-        )}
-
-        <Form.Item
-          label="root 密码（可选）"
-          name="rootPassword"
-          extra={
-            <Typography.Text type="secondary" className="text-xs">
-              用于 Java 任务「提权切换 root」时执行 su - root，SSH 用户已是 root 时不会使用。
-            </Typography.Text>
-          }
-        >
-          <Input.Password placeholder="未配置则 Java 任务无法开启提权" autoComplete="new-password" />
-        </Form.Item>
-      </Form>
-    </Modal>
+          </div>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

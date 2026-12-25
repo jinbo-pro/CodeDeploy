@@ -1,10 +1,21 @@
 import { useEffect, useState } from "react";
-import { App, Button, Form, Input, Modal, Space } from "antd";
-import { FolderOpenOutlined } from "@ant-design/icons";
+import { FolderOpen } from "lucide-react";
+import { toast } from "sonner";
 import { newId } from "../db";
 import * as bridge from "../services/bridge";
 import { useDataStore } from "../stores/dataStore";
 import type { Project } from "../types";
+import { Button } from "./ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "./ui/dialog";
+import { Field } from "./ui/field";
+import { Input, InputGroup, Textarea } from "./ui/input";
 
 interface ProjectModalProps {
   open: boolean;
@@ -12,105 +23,118 @@ interface ProjectModalProps {
   onCancel: () => void;
 }
 
-interface FormValues {
-  name: string;
-  path: string;
-  description?: string;
-}
-
 export default function ProjectModal({ open, project, onCancel }: ProjectModalProps) {
-  const { message } = App.useApp();
   const saveProject = useDataStore((s) => s.saveProject);
-  const [form] = Form.useForm<FormValues>();
+  const [name, setName] = useState("");
+  const [path, setPath] = useState("");
+  const [description, setDescription] = useState("");
+  const [errors, setErrors] = useState<{ name?: string; path?: string }>({});
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (!open) return;
-    form.setFieldsValue({
-      name: project?.name || "",
-      path: project?.path || "",
-      description: project?.description || "",
-    });
-  }, [open, project, form]);
+    setName(project?.name || "");
+    setPath(project?.path || "");
+    setDescription(project?.description || "");
+    setErrors({});
+  }, [open, project]);
 
   const pickDirectory = async () => {
     try {
       const dir = await bridge.selectDirectory("选择项目根目录");
       if (!dir) return;
-      form.setFieldValue("path", dir);
-      const currentName = form.getFieldValue("name");
-      if (!currentName) {
+      setPath(dir);
+      if (!name.trim()) {
         const parts = dir.split(/[\\/]/).filter(Boolean);
-        form.setFieldValue("name", parts[parts.length - 1] || dir);
+        setName(parts[parts.length - 1] || dir);
       }
     } catch (error) {
-      message.error(`选择目录失败：${bridge.errorMessage(error)}`);
+      toast.error(`选择目录失败：${bridge.errorMessage(error)}`);
     }
   };
 
-  const handleOk = async () => {
-    let values: FormValues;
-    try {
-      values = await form.validateFields();
-    } catch {
-      return;
-    }
+  const handleSave = async () => {
+    const nextErrors: { name?: string; path?: string } = {};
+    if (!name.trim()) nextErrors.name = "请输入项目名称";
+    if (!path.trim()) nextErrors.path = "请选择或填写项目根目录";
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) return;
+
     setSaving(true);
     try {
       const now = Date.now();
       const record: Project = {
         id: project?.id || newId(),
-        name: values.name.trim(),
-        path: values.path.trim(),
-        description: (values.description || "").trim() || undefined,
+        name: name.trim(),
+        path: path.trim(),
+        description: description.trim() || undefined,
         createdAt: project?.createdAt || now,
         updatedAt: now,
       };
       await saveProject(record);
-      message.success(project ? "项目已更新" : "项目已添加");
+      toast.success(project ? "项目已更新" : "项目已添加");
       onCancel();
     } catch (error) {
-      message.error(`保存失败：${bridge.errorMessage(error)}`);
+      toast.error(`保存失败：${bridge.errorMessage(error)}`);
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <Modal
-      open={open}
-      title={project ? "编辑项目" : "新增项目"}
-      width={540}
-      onCancel={onCancel}
-      destroyOnClose
-      maskClosable={false}
-      footer={
-        <Space>
-          <Button onClick={onCancel}>取消</Button>
-          <Button type="primary" onClick={handleOk} loading={saving}>
-            保存
-          </Button>
-        </Space>
-      }
-    >
-      <Form form={form} layout="vertical" className="pt-2">
-        <Form.Item label="项目名称" name="name" rules={[{ required: true, message: "请输入项目名称" }]}>
-          <Input placeholder="例如：els-game" maxLength={80} />
-        </Form.Item>
-        <Form.Item label="项目根目录" name="path" rules={[{ required: true, message: "请选择或填写项目根目录" }]}>
-          <Input
-            placeholder="本地项目根目录绝对路径，例如 E:\\work\\my-project"
-            addonAfter={
-              <Button type="text" size="small" icon={<FolderOpenOutlined />} onClick={pickDirectory}>
+    <Dialog open={open} onOpenChange={(next) => !next && onCancel()}>
+      <DialogContent className="max-w-[540px]">
+        <DialogHeader>
+          <DialogTitle>{project ? "编辑项目" : "新增项目"}</DialogTitle>
+          <DialogDescription className="sr-only">项目信息</DialogDescription>
+        </DialogHeader>
+        <div className="flex flex-col gap-4 pt-1">
+          <Field label="项目名称" required error={errors.name}>
+            <Input
+              value={name}
+              onChange={(e) => {
+                setName(e.target.value);
+                if (errors.name) setErrors((prev) => ({ ...prev, name: undefined }));
+              }}
+              placeholder="例如：els-game"
+              maxLength={80}
+            />
+          </Field>
+          <Field label="项目根目录" required error={errors.path}>
+            <InputGroup>
+              <Input
+                value={path}
+                onChange={(e) => {
+                  setPath(e.target.value);
+                  if (errors.path) setErrors((prev) => ({ ...prev, path: undefined }));
+                }}
+                placeholder="本地项目根目录绝对路径，例如 E:\work\my-project"
+              />
+              <Button variant="ghost" size="sm" className="rounded-none border-l border-border" onClick={pickDirectory}>
+                <FolderOpen className="size-3.5" />
                 浏览
               </Button>
-            }
-          />
-        </Form.Item>
-        <Form.Item label="描述（可选）" name="description">
-          <Input.TextArea rows={2} placeholder="项目说明" maxLength={200} />
-        </Form.Item>
-      </Form>
-    </Modal>
+            </InputGroup>
+          </Field>
+          <Field label="描述（可选）">
+            <Textarea
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              rows={2}
+              placeholder="项目说明"
+              maxLength={200}
+            />
+          </Field>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onCancel}>
+            取消
+          </Button>
+          <Button onClick={handleSave} loading={saving}>
+            保存
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

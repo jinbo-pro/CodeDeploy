@@ -1,8 +1,11 @@
 import { useEffect } from "react";
-import { App as AntApp, Button, ConfigProvider, Result, Spin } from "antd";
-import zhCN from "antd/locale/zh_CN";
+import { Toaster } from "sonner";
 import Sidebar from "./components/Sidebar";
 import StatusBar from "./components/StatusBar";
+import { Button } from "./components/ui/button";
+import { ConfirmHost } from "./components/ui/confirm";
+import { Spinner } from "./components/ui/field";
+import { TooltipProvider } from "./components/ui/tooltip";
 import ConsolePage from "./pages/ConsolePage";
 import DeployPage from "./pages/DeployPage";
 import HooksPage from "./pages/HooksPage";
@@ -31,7 +34,6 @@ function PageContent() {
 
 export default function App() {
   const loaded = useDataStore((s) => s.loaded);
-  const loading = useDataStore((s) => s.loading);
   const loadError = useDataStore((s) => s.loadError);
 
   const bootstrap = () => {
@@ -55,58 +57,36 @@ export default function App() {
   }, []);
 
   return (
-    <ConfigProvider
-      locale={zhCN}
-      theme={{
-        token: {
-          colorPrimary: "#187b53",
-          colorInfo: "#187b53",
-          colorSuccess: "#187b53",
-          borderRadius: 6,
-          fontFamily:
-            '-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif',
-        },
-        components: {
-          Card: { borderRadiusLG: 8 },
-          Button: { controlHeight: 32 },
-          Modal: { borderRadiusLG: 10 },
-        },
-      }}
-    >
-      <AntApp>
-        <div className="flex h-screen w-screen overflow-hidden">
-          <Sidebar />
-          <div className="flex min-w-0 flex-1 flex-col">
-            <main className="min-h-0 flex-1 overflow-auto">
-              {loadError && !loaded ? (
-                <div className="flex h-full items-center justify-center">
-                  <Result
-                    status="error"
-                    title="数据加载失败"
-                    subTitle={loadError}
-                    extra={
-                      <Button type="primary" onClick={bootstrap}>
-                        重试
-                      </Button>
-                    }
-                  />
-                </div>
-              ) : !loaded ? (
-                <div className="flex h-full items-center justify-center">
-                  <Spin size="large" tip="正在加载数据..." />
-                </div>
-              ) : loading && !loaded ? (
-                <div className="flex h-full items-center justify-center">
-                  <Spin size="large" />
-                </div>
-              ) : (
-                <PageContent />
-              )}
-            </main>
-            <StatusBar />
-          </div>
+    <TooltipProvider delayDuration={250}>
+      <div className="flex h-screen w-screen overflow-hidden">
+        <Sidebar />
+        <div className="flex min-w-0 flex-1 flex-col">
+          <main className="min-h-0 flex-1 overflow-auto">
+            {loadError && !loaded ? (
+              <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
+                <div className="text-[16px] font-semibold text-destructive">数据加载失败</div>
+                <div className="max-w-[420px] text-[13px] text-muted-foreground">{loadError}</div>
+                <Button onClick={bootstrap}>重试</Button>
+              </div>
+            ) : !loaded ? (
+              <div className="flex h-full flex-col items-center justify-center gap-3 text-muted-foreground">
+                <Spinner className="size-7" />
+                <span className="text-[13px]">正在加载数据...</span>
+              </div>
+            ) : (
+              <PageContent />
+            )}
+          </main>
+          <StatusBar />
         </div>
-      </AntApp>
-    </ConfigProvider>
+      </div>
+      <ConfirmHost />
+      <Toaster
+        position="top-center"
+        toastOptions={{
+          style: { fontSize: "13px", borderRadius: "8px" },
+        }}
+      />
+    </TooltipProvider>
   );
 }

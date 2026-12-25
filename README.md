@@ -20,7 +20,7 @@
 ## 技术栈
 
 - 后端：Go、Wails v3、`golang.org/x/crypto/ssh`、`github.com/pkg/sftp`、`github.com/gen2brain/beeep`
-- 前端：React 18、TypeScript、Vite 8、Tailwind CSS v4、Ant Design 5、zustand、idb
+- 前端：React 18、TypeScript、Vite 8、Tailwind CSS v4、shadcn/ui 风格组件（Radix UI）、lucide-react、sonner、zustand、idb
 
 ## 环境要求
 
@@ -72,10 +72,11 @@ CodeDeploy/
 ├── internal/
 │   ├── app/                     # SystemService / ServerService / DeployService / NotifyService
 │   └── deploy/                  # 部署引擎：本地命令、tar.gz、SSH/SFTP、备份、前端/Java 流水线、钩子
-├── frontend/                    # React + TypeScript + Tailwind + antd 界面
+├── frontend/                    # React + TypeScript + Tailwind + shadcn/ui 界面
 │   ├── src/
 │   │   ├── pages/               # 部署任务 / 服务器管理 / 钩子管理 / 控制台 / 设置
 │   │   ├── components/          # 弹窗、终端、侧栏、状态栏等
+│   │   ├── components/ui/       # shadcn/ui 风格基础组件（基于 Radix UI）
 │   │   ├── stores/              # zustand 数据态与运行态
 │   │   ├── db/                  # IndexedDB（idb）与仓储层
 │   │   ├── services/            # Wails 桥接、部署调度、事件订阅、导入导出
