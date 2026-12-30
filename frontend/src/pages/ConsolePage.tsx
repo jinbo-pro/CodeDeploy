@@ -10,6 +10,7 @@ import {
   Eye,
   Loader2,
   RefreshCw,
+  RotateCcw,
   Search,
   Trash2,
 } from "lucide-react";
@@ -35,10 +36,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from ".
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
 import { Tip } from "../components/ui/tooltip";
 import * as bridge from "../services/bridge";
-import { cancelAllRuns, cancelRun } from "../services/deploy";
+import { cancelAllRuns, cancelRun, startSingleRun } from "../services/deploy";
 import { formatDuration, formatTime, modeLabel, statusLabel, stepLabel } from "../services/format";
 import { useDataStore } from "../stores/dataStore";
-import { useRuntimeStore } from "../stores/runtimeStore";
+import { isTaskRunning, useRuntimeStore } from "../stores/runtimeStore";
 import type { LogLine, RunHistory, RunState } from "../types";
 import { cn } from "../lib/utils";
 
@@ -227,6 +228,21 @@ export default function ConsolePage() {
     } catch (error) {
       toast.error(`取消失败：${bridge.errorMessage(error)}`);
     }
+  };
+
+  const handleRerun = (taskId: string, taskName: string) => {
+    const task = useDataStore.getState().tasks.find((t) => t.id === taskId);
+    if (!task) {
+      toast.error(`任务「${taskName}」不存在，可能已被删除`);
+      return;
+    }
+    if (isTaskRunning(taskId)) {
+      toast.info(`任务「${taskName}」正在运行中，请等待结束`);
+      return;
+    }
+    startSingleRun(taskId).catch((error) => {
+      toast.error(`启动失败：${bridge.errorMessage(error)}`);
+    });
   };
 
   const handleDeleteHistory = (record: RunHistory) => {
@@ -419,7 +435,25 @@ export default function ConsolePage() {
                                 </div>
                                 <div className="mt-0.5 flex items-center justify-between gap-2 pl-6 text-[11.5px] text-muted-foreground">
                                   <span className="truncate">{run.projectName}</span>
-                                  <span className="shrink-0">{statusLabel(run.status)}</span>
+                                  <div className="flex shrink-0 items-center gap-1">
+                                    <span>{statusLabel(run.status)}</span>
+                                    <Tip content="再次执行">
+                                      <span
+                                        className="inline-flex"
+                                        onClick={(e) => e.stopPropagation()}
+                                      >
+                                        <Button
+                                          variant="ghost"
+                                          size="icon-sm"
+                                          className="size-6 text-muted-foreground hover:text-primary"
+                                          disabled={run.status === "pending" || run.status === "running"}
+                                          onClick={() => handleRerun(run.taskId, run.taskName)}
+                                        >
+                                          <RotateCcw className="size-3.5" />
+                                        </Button>
+                                      </span>
+                                    </Tip>
+                                  </div>
                                 </div>
                                 {run.status === "running" && (
                                   <div className="mt-1.5 pl-6">
@@ -579,6 +613,15 @@ export default function ConsolePage() {
                       <TableCell className="text-[12.5px] text-muted-foreground">{formatTime(record.startedAt)}</TableCell>
                       <TableCell>
                         <div className="flex items-center justify-end gap-0.5">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-7 px-2 text-[12.5px]"
+                            onClick={() => handleRerun(record.taskId, record.taskName)}
+                          >
+                            <RotateCcw className="size-3.5" />
+                            再次执行
+                          </Button>
                           <Button
                             variant="ghost"
                             size="sm"

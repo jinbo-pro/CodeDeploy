@@ -101,6 +101,15 @@ export default function ServerModal({ open, server, onCancel }: ServerModalProps
     return next;
   };
 
+  const isRootUser = form.username.trim() === "root";
+
+  // SSH 用户已是 root 时，root 密码直接复用登录密码，无需单独填写。
+  const effectiveRootPassword = isRootUser
+    ? form.authType === "password"
+      ? form.password
+      : form.rootPassword
+    : form.rootPassword;
+
   const toTarget = () =>
     buildSSHTarget({
       id: server?.id || "temp",
@@ -112,7 +121,7 @@ export default function ServerModal({ open, server, onCancel }: ServerModalProps
       password: form.authType === "password" ? form.password : "",
       privateKey: form.authType === "privateKey" ? form.privateKey : "",
       passphrase: form.authType === "privateKey" ? form.passphrase : "",
-      rootPassword: form.rootPassword,
+      rootPassword: effectiveRootPassword,
       createdAt: 0,
       updatedAt: 0,
     });
@@ -150,7 +159,7 @@ export default function ServerModal({ open, server, onCancel }: ServerModalProps
         password: form.authType === "password" ? form.password : undefined,
         privateKey: form.authType === "privateKey" ? form.privateKey : undefined,
         passphrase: form.authType === "privateKey" ? form.passphrase || undefined : undefined,
-        rootPassword: form.rootPassword || undefined,
+        rootPassword: effectiveRootPassword || undefined,
         createdAt: server?.createdAt || now,
         updatedAt: now,
       };
@@ -267,18 +276,20 @@ export default function ServerModal({ open, server, onCancel }: ServerModalProps
             </>
           )}
 
-          <Field
-            label="root 密码（可选）"
-            extra="用于 Java 任务「提权切换 root」时执行 su root，SSH 用户已是 root 时不会使用。"
-          >
-            <Input
-              type="password"
-              value={form.rootPassword}
-              onChange={(e) => patch("rootPassword", e.target.value)}
-              placeholder="未配置则 Java 任务无法开启提权"
-              autoComplete="new-password"
-            />
-          </Field>
+          {!isRootUser && (
+            <Field
+              label="root 密码（可选）"
+              extra="用于 Java 任务「提权切换 root」时执行 su root，SSH 用户已是 root 时不会使用。"
+            >
+              <Input
+                type="password"
+                value={form.rootPassword}
+                onChange={(e) => patch("rootPassword", e.target.value)}
+                placeholder="未配置则 Java 任务无法开启提权"
+                autoComplete="new-password"
+              />
+            </Field>
+          )}
         </div>
 
         <DialogFooter className="sm:justify-between">

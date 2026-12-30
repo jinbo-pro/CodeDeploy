@@ -291,6 +291,7 @@ function normalizeProject(raw: Record<string, unknown>): Project {
     name: String(raw.name ?? "未命名项目"),
     path: String(raw.path ?? ""),
     description: raw.description === undefined || raw.description === null ? undefined : String(raw.description),
+    sort: raw.sort === undefined || raw.sort === null || raw.sort === "" ? undefined : Number(raw.sort),
     createdAt: Number(raw.createdAt) || now,
     updatedAt: Number(raw.updatedAt) || now,
   };
@@ -567,6 +568,7 @@ export async function importPayload(payload: ExportPayload): Promise<ImportSumma
         name: imported.name,
         path: imported.path,
         description: imported.description,
+        sort: imported.sort,
         updatedAt: now,
       };
       existingProjects[existingProjects.findIndex((p) => p.id === existing.id)] = updated;

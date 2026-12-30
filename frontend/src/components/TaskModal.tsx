@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
-import { FileSearch, FolderOpen, Minus, PlugZap, Plus } from "lucide-react";
+import { ChevronDown, FileSearch, FolderOpen, Minus, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { newId } from "../db";
 import * as bridge from "../services/bridge";
-import { buildSSHTarget } from "../services/deploy";
 import { useDataStore } from "../stores/dataStore";
 import { useRuntimeStore } from "../stores/runtimeStore";
 import type { BackupMode, DeployTask, TaskType } from "../types";
+import { cn } from "../lib/utils";
 import { Button } from "./ui/button";
 import { Checkbox } from "./ui/checkbox";
 import { confirm } from "./ui/confirm";
@@ -118,10 +118,11 @@ export default function TaskModal({ open, task, defaultProjectId, onCancel }: Ta
   const [form, setForm] = useState<TaskFormState>(() => emptyForm("", "", readLastTaskType()));
   const [errors, setErrors] = useState<FormErrors>({});
   const [saving, setSaving] = useState(false);
-  const [testing, setTesting] = useState(false);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
 
   useEffect(() => {
     if (!open) return;
+    setAdvancedOpen(false);
     if (task) {
       setForm({
         name: task.name,
@@ -214,28 +215,6 @@ export default function TaskModal({ open, task, defaultProjectId, onCancel }: Ta
       if (file) patch("artifactPath", file);
     } catch (error) {
       toast.error(`选择文件失败：${bridge.errorMessage(error)}`);
-    }
-  };
-
-  const handleTest = async () => {
-    if (!form.serverId) {
-      setErrors((prev) => ({ ...prev, serverId: "请先选择服务器" }));
-      return;
-    }
-    const server = servers.find((s) => s.id === form.serverId);
-    if (!server) {
-      toast.warning("请先选择服务器");
-      return;
-    }
-    setTesting(true);
-    const toastId = toast.loading("正在测试连接...");
-    try {
-      await bridge.testConnection(buildSSHTarget(server));
-      toast.success(`连接成功：${server.username}@${server.host}:${server.port || 22}`, { id: toastId });
-    } catch (error) {
-      toast.error(`连接失败：${bridge.errorMessage(error)}`, { id: toastId });
-    } finally {
-      setTesting(false);
     }
   };
 
@@ -347,13 +326,13 @@ export default function TaskModal({ open, task, defaultProjectId, onCancel }: Ta
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onCancel()}>
-      <DialogContent className="max-w-[760px]">
-        <DialogHeader>
+      <DialogContent className="flex max-w-[760px] flex-col overflow-hidden">
+        <DialogHeader className="shrink-0">
           <DialogTitle>{task ? "编辑部署任务" : "新增部署任务"}</DialogTitle>
           <DialogDescription className="sr-only">部署任务配置</DialogDescription>
         </DialogHeader>
 
-        <div className="flex flex-col gap-3.5 pt-1">
+        <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto pr-1 pt-1">
           <div className="grid grid-cols-2 gap-x-4 gap-y-3.5">
             <Field label="任务名称" required error={errors.name}>
               <Input
@@ -371,8 +350,8 @@ export default function TaskModal({ open, task, defaultProjectId, onCancel }: Ta
                 placeholder="选择项目"
               />
             </Field>
-            <Field label="排序值（可选）" extra="数值越小越靠前，未填按名称排序">
-              <InputNumber value={form.sort} onChange={(v) => patch("sort", v)} placeholder="例如：10" />
+            <Field label="排序值（可选）">
+              <InputNumber value={form.sort} onChange={(v) => patch("sort", v)} placeholder="数值越小越靠前，未填按名称排序" />
             </Field>
             <Field label="任务类型" required>
               <RadioOptions
@@ -430,38 +409,36 @@ export default function TaskModal({ open, task, defaultProjectId, onCancel }: Ta
             />
           </Field>
 
-          <div className="grid grid-cols-2 gap-x-4 gap-y-3.5">
-            <Field
-              label="构建命令"
-              extra={form.type === "java" ? "默认 mvn clean package，可按任务改写；快捷部署时跳过" : "默认 npm run build，快捷部署时跳过"}
-            >
+          <Field
+            label="构建命令"
+            extra={form.type === "java" ? "默认 mvn clean package，可按任务改写；快捷部署时跳过" : "默认 npm run build，快捷部署时跳过"}
+          >
+            <Input
+              value={form.buildCommand}
+              onChange={(e) => patch("buildCommand", e.target.value)}
+              placeholder={form.type === "java" ? "mvn clean package" : "npm run build"}
+            />
+          </Field>
+          <Field
+            label="产物路径"
+            required
+            error={errors.artifactPath}
+            extra="相对项目根目录或绝对路径；前端可填目录（自动打包 tar.gz），Java 必须为 jar 文件"
+          >
+            <InputGroup>
               <Input
-                value={form.buildCommand}
-                onChange={(e) => patch("buildCommand", e.target.value)}
-                placeholder={form.type === "java" ? "mvn clean package" : "npm run build"}
+                value={form.artifactPath}
+                onChange={(e) => patch("artifactPath", e.target.value)}
+                placeholder={form.type === "java" ? "例如：target/app.jar 或绝对路径" : "例如：dist"}
               />
-            </Field>
-            <Field
-              label="产物路径"
-              required
-              error={errors.artifactPath}
-              extra="相对项目根目录或绝对路径；前端可填目录（自动打包 tar.gz），Java 必须为 jar 文件"
-            >
-              <InputGroup>
-                <Input
-                  value={form.artifactPath}
-                  onChange={(e) => patch("artifactPath", e.target.value)}
-                  placeholder={form.type === "java" ? "例如：target/app.jar 或绝对路径" : "例如：dist"}
-                />
-                <Button variant="ghost" size="sm" className="rounded-none border-l border-border px-2" onClick={pickDirectory} title="选择目录">
-                  <FolderOpen className="size-3.5" />
-                </Button>
-                <Button variant="ghost" size="sm" className="rounded-none border-l border-border px-2" onClick={pickFile} title="选择文件">
-                  <FileSearch className="size-3.5" />
-                </Button>
-              </InputGroup>
-            </Field>
-          </div>
+              <Button variant="ghost" size="sm" className="rounded-none border-l border-border px-2" onClick={pickDirectory} title="选择目录">
+                <FolderOpen className="size-3.5" />
+              </Button>
+              <Button variant="ghost" size="sm" className="rounded-none border-l border-border px-2" onClick={pickFile} title="选择文件">
+                <FileSearch className="size-3.5" />
+              </Button>
+            </InputGroup>
+          </Field>
 
           {form.type === "frontend" ? (
             <>
@@ -528,103 +505,115 @@ export default function TaskModal({ open, task, defaultProjectId, onCancel }: Ta
             </>
           )}
 
-          <div className="grid grid-cols-2 gap-x-4 gap-y-3.5">
-            <Field label="备份方式">
-              <RadioOptions
-                value={form.backup}
-                onChange={(v) => patch("backup", v as BackupMode)}
-                options={[
-                  { label: "不备份", value: "none" },
-                  { label: "本地备份", value: "local" },
-                  { label: "远程备份", value: "remote" },
-                ]}
-              />
-            </Field>
-            <Field label="远程目录不存在时自动创建" extra="关闭时远程目标目录不存在将直接报错">
-              <div className="flex h-9 items-center gap-2">
-                <Checkbox
-                  checked={form.autoCreateDir}
-                  onCheckedChange={(v) => patch("autoCreateDir", v)}
-                />
-                <span className="text-[13px] text-foreground/80">自动创建远程目录</span>
-              </div>
-            </Field>
-          </div>
-
-          <Field
-            label="钩子方案"
-            extra="不选则使用任务类型内置流水线；选择方案后按方案阶段执行并替代内置流水线（构建命令仍会先执行）"
-          >
-            <OptionSelect
-              value={form.hookProfileId}
-              onChange={(v) => patch("hookProfileId", v)}
-              options={profileOptions}
-              placeholder="任务类型内置流程"
-              clearable
-              clearLabel="任务类型内置流程"
+          <Field label="备份方式">
+            <RadioOptions
+              value={form.backup}
+              onChange={(v) => patch("backup", v as BackupMode)}
+              options={[
+                { label: "不备份", value: "none" },
+                { label: "本地备份", value: "local" },
+                { label: "远程备份", value: "remote" },
+              ]}
             />
           </Field>
 
-          <div className="flex flex-col gap-2">
-            <div className="text-[12.5px] font-medium text-foreground/85">构建环境变量（可选）</div>
-            {form.envList.map((row, index) => (
-              <div key={index} className="flex items-center gap-2">
-                <Input
-                  value={row.key}
-                  onChange={(e) => {
-                    const next = [...form.envList];
-                    next[index] = { ...row, key: e.target.value };
-                    patch("envList", next);
-                  }}
-                  placeholder="变量名，如 JAVA_HOME"
-                  className="flex-1"
-                />
-                <span className="text-muted-foreground">=</span>
-                <Input
-                  value={row.value}
-                  onChange={(e) => {
-                    const next = [...form.envList];
-                    next[index] = { ...row, value: e.target.value };
-                    patch("envList", next);
-                  }}
-                  placeholder="变量值，如 /usr/local/jdk17 或 D:\Java\jdk17"
-                  className="flex-[1.6]"
-                />
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-                  onClick={() => patch("envList", form.envList.filter((_, i) => i !== index))}
-                >
-                  <Minus className="size-3.5" />
-                </Button>
-              </div>
-            ))}
-            <Button
-              variant="outline"
-              size="sm"
-              className="w-fit border-dashed"
-              onClick={() => patch("envList", [...form.envList, { key: "", value: "" }])}
+          <div className="rounded-lg border border-border">
+            <button
+              type="button"
+              className="flex w-full cursor-pointer items-center justify-between gap-2 bg-transparent px-3 py-2.5 text-left"
+              onClick={() => setAdvancedOpen((v) => !v)}
             >
-              <Plus className="size-3.5" />
-              添加环境变量
-            </Button>
+              <span className="text-[13px] font-medium text-foreground">高级配置</span>
+              <ChevronDown
+                className={cn(
+                  "size-4 text-muted-foreground transition-transform",
+                  advancedOpen && "rotate-180",
+                )}
+              />
+            </button>
+            {advancedOpen && (
+              <div className="flex flex-col gap-3.5 border-t border-border/70 px-3 py-3">
+                <Field label="远程目录不存在时自动创建" extra="关闭时远程目标目录不存在将直接报错">
+                  <div className="flex h-9 items-center gap-2">
+                    <Checkbox
+                      checked={form.autoCreateDir}
+                      onCheckedChange={(v) => patch("autoCreateDir", v)}
+                    />
+                    <span className="text-[13px] text-foreground/80">自动创建远程目录</span>
+                  </div>
+                </Field>
+
+                <Field
+                  label="钩子方案"
+                  extra="不选则使用任务类型内置流水线；选择方案后按方案阶段执行并替代内置流水线（构建命令仍会先执行）"
+                >
+                  <OptionSelect
+                    value={form.hookProfileId}
+                    onChange={(v) => patch("hookProfileId", v)}
+                    options={profileOptions}
+                    placeholder="任务类型内置流程"
+                    clearable
+                    clearLabel="任务类型内置流程"
+                  />
+                </Field>
+
+                <div className="flex flex-col gap-2">
+                  <div className="text-[12.5px] font-medium text-foreground/85">构建环境变量（可选）</div>
+                  {form.envList.map((row, index) => (
+                    <div key={index} className="flex items-center gap-2">
+                      <Input
+                        value={row.key}
+                        onChange={(e) => {
+                          const next = [...form.envList];
+                          next[index] = { ...row, key: e.target.value };
+                          patch("envList", next);
+                        }}
+                        placeholder="变量名，如 JAVA_HOME"
+                        className="flex-1"
+                      />
+                      <span className="text-muted-foreground">=</span>
+                      <Input
+                        value={row.value}
+                        onChange={(e) => {
+                          const next = [...form.envList];
+                          next[index] = { ...row, value: e.target.value };
+                          patch("envList", next);
+                        }}
+                        placeholder="变量值，如 /usr/local/jdk17 或 D:\Java\jdk17"
+                        className="flex-[1.6]"
+                      />
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                        onClick={() => patch("envList", form.envList.filter((_, i) => i !== index))}
+                      >
+                        <Minus className="size-3.5" />
+                      </Button>
+                    </div>
+                  ))}
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="w-fit border-dashed"
+                    onClick={() => patch("envList", [...form.envList, { key: "", value: "" }])}
+                  >
+                    <Plus className="size-3.5" />
+                    添加环境变量
+                  </Button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
-        <DialogFooter className="sm:justify-between">
-          <Button variant="outline" onClick={handleTest} loading={testing} disabled={!form.serverId}>
-            <PlugZap className="size-3.5" />
-            连接测试
+        <DialogFooter className="shrink-0">
+          <Button variant="outline" onClick={onCancel}>
+            取消
           </Button>
-          <div className="flex items-center gap-2">
-            <Button variant="outline" onClick={onCancel}>
-              取消
-            </Button>
-            <Button onClick={handleOk} loading={saving}>
-              确定
-            </Button>
-          </div>
+          <Button onClick={handleOk} loading={saving}>
+            确定
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

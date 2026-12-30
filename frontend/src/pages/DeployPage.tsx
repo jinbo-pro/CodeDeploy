@@ -75,6 +75,7 @@ export default function DeployPage() {
 
   const [activeProjectId, setActiveProjectId] = useState<string>(() => localStorage.getItem(ACTIVE_PROJECT_KEY) || "");
   const [search, setSearch] = useState("");
+  const [projectSearch, setProjectSearch] = useState("");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [projectModalOpen, setProjectModalOpen] = useState(false);
   const [editingProject, setEditingProject] = useState<Project | null>(null);
@@ -115,6 +116,23 @@ export default function DeployPage() {
       setSelectedIds([]);
     }
   }, [activeProjectId, projectMap]);
+
+  // 项目数量超过 10 个时才展示项目名称筛选。
+  const showProjectFilter = projects.length > 10;
+  const visibleProjects = useMemo(() => {
+    const sorted = [...projects].sort((a, b) => {
+      const aSort = a.sort;
+      const bSort = b.sort;
+      const aHas = typeof aSort === "number" && Number.isFinite(aSort);
+      const bHas = typeof bSort === "number" && Number.isFinite(bSort);
+      if (aHas && bHas && aSort !== bSort) return (aSort as number) - (bSort as number);
+      if (aHas !== bHas) return aHas ? -1 : 1;
+      return a.name.localeCompare(b.name, "zh-CN");
+    });
+    const keyword = projectSearch.trim().toLowerCase();
+    if (!showProjectFilter || !keyword) return sorted;
+    return sorted.filter((p) => p.name.toLowerCase().includes(keyword));
+  }, [projects, projectSearch, showProjectFilter]);
 
   const projectTaskCounts = useMemo(() => {
     const counts = new Map<string, number>();
@@ -487,71 +505,91 @@ export default function DeployPage() {
 
       <div className="flex gap-4">
         {/* 左侧项目面板 */}
-        <aside className="flex w-[250px] shrink-0 flex-col">
-          <div className="flex flex-col gap-1 rounded-xl border border-border bg-card p-2 shadow-xs">
-            {projects.length === 0 ? (
-              <div className="px-3 py-6 text-center text-[12.5px] leading-relaxed text-muted-foreground">
-                还没有项目
-                <br />
-                点击「新建项目」开始配置
+        <aside className="flex h-[calc(100vh-140px)] w-[250px] shrink-0 flex-col">
+          <div className="flex min-h-0 flex-1 flex-col gap-1 rounded-xl border border-border bg-card p-2 shadow-xs">
+            {showProjectFilter && (
+              <div className="relative shrink-0">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  value={projectSearch}
+                  onChange={(e) => setProjectSearch(e.target.value)}
+                  placeholder="按项目名称筛选"
+                  className="h-8 pl-8 text-[12.5px]"
+                />
               </div>
-            ) : (
-              projects.map((project) => {
-                const active = activeProjectId === project.id;
-                return (
-                  <div
-                    key={project.id}
-                    onClick={() => {
-                      setActiveProjectId(project.id);
-                      setSelectedIds([]);
-                    }}
-                    className={cn(
-                      "group cursor-pointer rounded-md px-3 py-2 transition-colors",
-                      active ? "bg-primary/10" : "hover:bg-accent",
-                    )}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span
-                        className={cn("truncate text-[13.5px] font-medium", active ? "text-primary" : "text-foreground")}
-                        title={project.name}
-                      >
-                        {project.name}
-                      </span>
-                      <span className="shrink-0 text-[12px] text-muted-foreground">
-                        {projectTaskCounts.get(project.id) || 0}
-                      </span>
-                    </div>
-                    <div className="mt-0.5 truncate text-[11.5px] text-muted-foreground/80" title={project.path}>
-                      {project.path || "未设置路径"}
-                    </div>
-                    <div className="mt-1.5 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
-                      <button
-                        type="button"
-                        className="flex cursor-pointer items-center gap-0.5 rounded px-1 py-0.5 text-[11.5px] text-primary hover:bg-primary/10"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          openEditProject(project);
-                        }}
-                      >
-                        <Pencil className="size-3" />
-                        编辑
-                      </button>
-                      <button
-                        type="button"
-                        className="flex cursor-pointer items-center gap-0.5 rounded px-1 py-0.5 text-[11.5px] text-destructive hover:bg-destructive/10"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleDeleteProject(project);
-                        }}
-                      >
-                        <Trash2 className="size-3" />
-                        删除
-                      </button>
-                    </div>
-                  </div>
-                );
-              })
             )}
+            <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">
+              {projects.length === 0 ? (
+                <div className="px-3 py-6 text-center text-[12.5px] leading-relaxed text-muted-foreground">
+                  还没有项目
+                  <br />
+                  点击「新建项目」开始配置
+                </div>
+              ) : visibleProjects.length === 0 ? (
+                <div className="px-3 py-6 text-center text-[12.5px] leading-relaxed text-muted-foreground">
+                  没有找到匹配的项目
+                </div>
+              ) : (
+                visibleProjects.map((project) => {
+                  const active = activeProjectId === project.id;
+                  return (
+                    <div
+                      key={project.id}
+                      onClick={() => {
+                        setActiveProjectId(project.id);
+                        setSelectedIds([]);
+                      }}
+                      className={cn(
+                        "group cursor-pointer rounded-md px-3 py-2 transition-colors",
+                        active ? "bg-primary/10" : "hover:bg-accent",
+                      )}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className={cn(
+                            "truncate text-[13.5px] font-medium",
+                            active ? "text-primary" : "text-foreground",
+                          )}
+                          title={project.name}
+                        >
+                          {project.name}
+                        </span>
+                        <span className="shrink-0 text-[12px] text-muted-foreground">
+                          {projectTaskCounts.get(project.id) || 0}
+                        </span>
+                      </div>
+                      <div className="mt-0.5 truncate text-[11.5px] text-muted-foreground/80" title={project.path}>
+                        {project.path || "未设置路径"}
+                      </div>
+                      <div className="mt-1.5 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+                        <button
+                          type="button"
+                          className="flex cursor-pointer items-center gap-0.5 rounded px-1 py-0.5 text-[11.5px] text-primary hover:bg-primary/10"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openEditProject(project);
+                          }}
+                        >
+                          <Pencil className="size-3" />
+                          编辑
+                        </button>
+                        <button
+                          type="button"
+                          className="flex cursor-pointer items-center gap-0.5 rounded px-1 py-0.5 text-[11.5px] text-destructive hover:bg-destructive/10"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDeleteProject(project);
+                          }}
+                        >
+                          <Trash2 className="size-3" />
+                          删除
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
           </div>
         </aside>
 

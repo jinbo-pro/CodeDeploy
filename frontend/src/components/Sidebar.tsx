@@ -12,9 +12,9 @@ interface NavItem {
 
 const NAV_ITEMS: NavItem[] = [
   { key: "deploy", label: "部署任务", icon: Rocket },
+  { key: "console", label: "控制台", icon: SquareTerminal },
   { key: "servers", label: "服务器管理", icon: Server },
   { key: "hooks", label: "钩子管理", icon: Webhook },
-  { key: "console", label: "控制台", icon: SquareTerminal },
   { key: "settings", label: "设置", icon: Settings },
 ];
 

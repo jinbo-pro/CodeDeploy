@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import {
   AlertTriangle,
   Download,
+  ExternalLink,
   FolderOpen,
   RefreshCw,
   RotateCcw,
@@ -9,6 +10,7 @@ import {
   Trash2,
   Upload,
 } from "lucide-react";
+import { Browser } from "@wailsio/runtime";
 import { toast } from "sonner";
 import Logo from "../components/Logo";
 import { Badge } from "../components/ui/badge";
@@ -43,6 +45,7 @@ import { useRuntimeStore } from "../stores/runtimeStore";
 import type { BackupRecord, ImportSummary } from "../types";
 
 const BACKUP_PAGE_SIZE = 8;
+const GITHUB_URL = "https://github.com/jinbo-pro/CodeDeploy";
 
 function InfoRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -555,6 +558,18 @@ export default function SettingsPage() {
                 </InfoRow>
                 <InfoRow label="日志目录">
                   <span className="font-mono text-[12px]">{paths?.logsDir || "-"}</span>
+                </InfoRow>
+                <InfoRow label="GitHub 仓库">
+                  <button
+                    type="button"
+                    className="inline-flex cursor-pointer items-center gap-1 font-mono text-[12px] text-primary hover:underline"
+                    onClick={() => {
+                      Browser.OpenURL(GITHUB_URL).catch((e) => toast.error(bridge.errorMessage(e)));
+                    }}
+                  >
+                    {GITHUB_URL}
+                    <ExternalLink className="size-3.5 shrink-0" />
+                  </button>
                 </InfoRow>
               </div>
               <div className="mt-3 flex flex-wrap items-center gap-2">

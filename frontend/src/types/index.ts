@@ -20,6 +20,7 @@ export interface Project {
   name: string;
   path: string;
   description?: string;
+  sort?: number;
   createdAt: number;
   updatedAt: number;
 }

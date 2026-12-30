@@ -16,6 +16,7 @@ import {
 } from "./ui/dialog";
 import { Field } from "./ui/field";
 import { Input, InputGroup, Textarea } from "./ui/input";
+import { InputNumber } from "./ui/input-number";
 
 interface ProjectModalProps {
   open: boolean;
@@ -28,6 +29,7 @@ export default function ProjectModal({ open, project, onCancel }: ProjectModalPr
   const [name, setName] = useState("");
   const [path, setPath] = useState("");
   const [description, setDescription] = useState("");
+  const [sort, setSort] = useState<number | undefined>(undefined);
   const [errors, setErrors] = useState<{ name?: string; path?: string }>({});
   const [saving, setSaving] = useState(false);
 
@@ -36,6 +38,7 @@ export default function ProjectModal({ open, project, onCancel }: ProjectModalPr
     setName(project?.name || "");
     setPath(project?.path || "");
     setDescription(project?.description || "");
+    setSort(project?.sort);
     setErrors({});
   }, [open, project]);
 
@@ -68,6 +71,7 @@ export default function ProjectModal({ open, project, onCancel }: ProjectModalPr
         name: name.trim(),
         path: path.trim(),
         description: description.trim() || undefined,
+        sort: sort === undefined || Number.isNaN(sort) ? undefined : Number(sort),
         createdAt: project?.createdAt || now,
         updatedAt: now,
       };
@@ -115,6 +119,9 @@ export default function ProjectModal({ open, project, onCancel }: ProjectModalPr
                 浏览
               </Button>
             </InputGroup>
+          </Field>
+          <Field label="排序值（可选）">
+            <InputNumber value={sort} onChange={setSort} placeholder="数值越小越靠前，未填按名称排序" />
           </Field>
           <Field label="描述（可选）">
             <Textarea
