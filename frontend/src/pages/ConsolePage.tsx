@@ -369,7 +369,7 @@ export default function ConsolePage() {
 
             {orderedRuns.length === 0 ? (
               <div className="flex flex-1 items-center justify-center rounded-xl border border-dashed border-border bg-card">
-                <div className="text-[13px] text-muted-foreground">还没有运行记录，去「部署任务」发起一次部署吧</div>
+                <div className="text-[13px] text-muted-foreground py-4">还没有运行记录，去「部署任务」发起一次部署吧</div>
               </div>
             ) : (
               <div className="flex h-[560px] min-h-0 gap-3">
