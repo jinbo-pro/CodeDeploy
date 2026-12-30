@@ -68,6 +68,8 @@ bin/codedeploy.dmg                                    # macOS 安装镜像（wai
 
 `npm run package` 在 Windows 需要本机已安装 NSIS（`makensis`）；在 macOS 生成 ad-hoc 签名的 `.app`，如需分发可执行 `wails3 task darwin:sign` 或 `wails3 task darwin:sign:notarize`。应用名称、版本等信息在 `build/config.yml` 的 `info` 段、`build/darwin/Info*.plist` 与 `build/windows/info.json` 维护（`npm run bump-version` 会同步这些文件的版本号）。
 
+推送到 GitHub 或提交 Pull Request 后，[.github/workflows/build.yml](.github/workflows/build.yml) 会自动在 Windows 与 macOS 上构建：Windows 产出 `codedeploy.exe` 与 NSIS 安装包，macOS 产出通用架构 `.app`（zip）与 `.dmg`，可在 Actions 运行记录的 Artifacts 中下载。
+
 ## 目录结构
 
 ```text
