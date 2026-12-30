@@ -81,6 +81,11 @@ export default function SettingsPage() {
   const [deleting, setDeleting] = useState(false);
   const [backupPage, setBackupPage] = useState(1);
 
+  const [updateChecking, setUpdateChecking] = useState(false);
+  const [updateInstalling, setUpdateInstalling] = useState(false);
+  const [updateInfo, setUpdateInfo] = useState<bridge.UpdateInfo | null>(null);
+  const [updateDialogOpen, setUpdateDialogOpen] = useState(false);
+
   useEffect(() => {
     setBackupDir(settings.backupDir);
     setParallelConcurrency(settings.parallelConcurrency);
@@ -191,6 +196,41 @@ export default function SettingsPage() {
       toast.error(`导出失败：${bridge.errorMessage(error)}`);
     } finally {
       setExporting(false);
+    }
+  };
+
+  const handleCheckUpdate = async () => {
+    if (updateChecking) return;
+    setUpdateChecking(true);
+    try {
+      const info = await bridge.checkUpdate(__APP_VERSION__);
+      if (!info.hasUpdate) {
+        toast.success(`当前已是最新版本（v${info.currentVersion}）`);
+        return;
+      }
+      setUpdateInfo(info);
+      setUpdateDialogOpen(true);
+    } catch (error) {
+      toast.error(`检查更新失败：${bridge.errorMessage(error)}`);
+    } finally {
+      setUpdateChecking(false);
+    }
+  };
+
+  const handleInstallUpdate = async () => {
+    if (!updateInfo?.downloadUrl || !updateInfo.assetName) {
+      toast.error("当前版本未提供适配本平台的安装包，请前往 GitHub Release 手动下载");
+      return;
+    }
+    setUpdateInstalling(true);
+    try {
+      const message = await bridge.downloadAndInstallUpdate(updateInfo.downloadUrl, updateInfo.assetName);
+      toast.success(message);
+      setUpdateDialogOpen(false);
+    } catch (error) {
+      toast.error(`更新失败：${bridge.errorMessage(error)}`);
+    } finally {
+      setUpdateInstalling(false);
     }
   };
 
@@ -558,11 +598,65 @@ export default function SettingsPage() {
                   <RefreshCw className="size-3.5" />
                   重新载入数据
                 </Button>
+                <Button variant="outline" size="sm" loading={updateChecking} onClick={handleCheckUpdate}>
+                  <Download className="size-3.5" />
+                  检查更新
+                </Button>
               </div>
             </div>
           </div>
         </Card>
       </div>
+
+      {/* 发现新版本弹窗 */}
+      <Dialog
+        open={updateDialogOpen}
+        onOpenChange={(next) => {
+          if (!updateInstalling) setUpdateDialogOpen(next);
+        }}
+      >
+        <DialogContent className="max-w-[520px]">
+          <DialogHeader>
+            <DialogTitle>发现新版本 v{updateInfo?.latestVersion}</DialogTitle>
+            <DialogDescription>
+              当前版本 v{updateInfo?.currentVersion}，最新版本 v{updateInfo?.latestVersion}
+              {updateInfo?.publishedAt ? ` · 发布于 ${formatTime(Date.parse(updateInfo.publishedAt))}` : ""}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-3 pt-1">
+            {updateInfo?.releaseNotes ? (
+              <div className="max-h-[240px] overflow-y-auto whitespace-pre-wrap rounded-md border border-border bg-muted/40 px-3 py-2 text-[12.5px] leading-relaxed text-foreground/85">
+                {updateInfo.releaseNotes}
+              </div>
+            ) : (
+              <div className="text-[13px] text-muted-foreground">该版本未提供更新说明。</div>
+            )}
+            {updateInfo?.downloadUrl ? (
+              <div className="rounded-md border border-border bg-muted/40 px-3 py-2 text-[12px] leading-relaxed text-muted-foreground">
+                将自动下载 {updateInfo.assetName}（{formatBytes(updateInfo.assetSize)}）并安装，随后应用会自动重启；请先保存当前操作。
+              </div>
+            ) : (
+              <div className="flex items-start gap-2 rounded-md border border-destructive/25 bg-destructive/5 px-3 py-2 text-[12.5px] leading-relaxed text-destructive">
+                <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+                <span>当前版本未提供适配本平台的安装包，请前往 GitHub Release 页面手动下载。</span>
+              </div>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" disabled={updateInstalling} onClick={() => setUpdateDialogOpen(false)}>
+              稍后
+            </Button>
+            <Button
+              loading={updateInstalling}
+              disabled={!updateInfo?.downloadUrl}
+              onClick={handleInstallUpdate}
+            >
+              <Download className="size-3.5" />
+              下载并安装
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* 导出弹窗 */}
       <Dialog

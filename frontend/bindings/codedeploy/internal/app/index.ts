@@ -5,14 +5,17 @@ import * as DeployService from "./deployservice.js";
 import * as NotifyService from "./notifyservice.js";
 import * as ServerService from "./serverservice.js";
 import * as SystemService from "./systemservice.js";
+import * as UpdateService from "./updateservice.js";
 export {
     DeployService,
     NotifyService,
     ServerService,
-    SystemService
+    SystemService,
+    UpdateService
 };
 
 export type {
     AppPaths,
-    FileFilter
+    FileFilter,
+    UpdateInfo
 } from "./models.js";

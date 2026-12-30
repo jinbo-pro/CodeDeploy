@@ -82,6 +82,7 @@ ShowInstDetails show # This will always show the installation details.
 
 Function .onInit
    !insertmacro wails.checkArchitecture
+   nsExec::ExecToLog 'taskkill /F /IM "${PRODUCT_EXECUTABLE}"'
 FunctionEnd
 
 Section
@@ -100,6 +101,12 @@ Section
     !insertmacro wails.associateCustomProtocols
     
     !insertmacro wails.writeUninstaller
+
+    IfSilent silentLaunch
+    Goto silentLaunchDone
+silentLaunch:
+    ExecShell "open" "$INSTDIR\${PRODUCT_EXECUTABLE}"
+silentLaunchDone:
 SectionEnd
 
 Section "uninstall" 

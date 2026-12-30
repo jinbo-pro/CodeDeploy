@@ -16,6 +16,7 @@
 - **系统通知**：任务 / 批次完成后发送系统通知（Windows / macOS，可关闭）。
 - **数据导入导出**：导出为 JSON（服务器数据默认不导出，包含时给出明文凭据安全提示），导入时校验版本、预览数量并按配置哈希去重（相同配置覆盖，不同配置新增，自动重映射引用）。
 - **数据本地存储**：业务数据保存在本机 IndexedDB，不依赖服务端；卸载或清空数据前请自行导出备份。
+- **检查更新**：设置页可检查 GitHub 最新 Release，自动下载并安装 Windows 安装包或替换 macOS `.app` 后重启应用。
 
 ## 技术栈
 
@@ -68,7 +69,7 @@ bin/codedeploy.dmg                                    # macOS 安装镜像（wai
 
 `npm run package` 在 Windows 需要本机已安装 NSIS（`makensis`）；在 macOS 生成 ad-hoc 签名的 `.app`，如需分发可执行 `wails3 task darwin:sign` 或 `wails3 task darwin:sign:notarize`。应用名称、版本等信息在 `build/config.yml` 的 `info` 段、`build/darwin/Info*.plist` 与 `build/windows/info.json` 维护（`npm run bump-version` 会同步这些文件的版本号）。
 
-推送到 GitHub 或提交 Pull Request 后，[.github/workflows/build.yml](.github/workflows/build.yml) 会自动在 Windows 与 macOS 上构建：Windows 产出 `codedeploy.exe` 与 NSIS 安装包，macOS 产出通用架构 `.app`（zip）与 `.dmg`，可在 Actions 运行记录的 Artifacts 中下载。
+推送到 GitHub 或提交 Pull Request 后，[.github/workflows/build.yml](.github/workflows/build.yml) 会自动在 Windows 与 macOS 上构建：Windows 产出 `codedeploy.exe` 与 NSIS 安装包，macOS 产出通用架构 `.app`（zip）与 `.dmg`，可在 Actions 运行记录的 Artifacts 中下载。推送形如 `v1.0.2` 的标签时，工作流会自动创建 GitHub Release 并上传安装包；应用内「设置 → 关于 → 检查更新」会读取最新 Release 并自动下载安装。发布新版本前请先执行 `npm run bump-version <版本号>` 并提交，再推送同名标签（如 `v1.0.2`）。
 
 ## 目录结构
 

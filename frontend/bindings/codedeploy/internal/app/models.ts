@@ -18,3 +18,20 @@ export interface FileFilter {
     "displayName": string;
     "pattern": string;
 }
+
+/**
+ * UpdateInfo 描述一次更新检查的结果。
+ */
+export interface UpdateInfo {
+    "currentVersion": string;
+    "latestVersion": string;
+    "hasUpdate": boolean;
+    "releaseName": string;
+    "releaseNotes": string;
+    "publishedAt": string;
+    "releaseUrl": string;
+    "assetName": string;
+    "assetSize": number;
+    "downloadUrl": string;
+    "installType": string;
+}

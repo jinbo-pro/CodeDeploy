@@ -1,8 +1,8 @@
-import { DeployService, NotifyService, ServerService, SystemService } from "../../bindings/codedeploy/internal/app";
-import type { AppPaths, FileFilter } from "../../bindings/codedeploy/internal/app/models";
+import { DeployService, NotifyService, ServerService, SystemService, UpdateService } from "../../bindings/codedeploy/internal/app";
+import type { AppPaths, FileFilter, UpdateInfo } from "../../bindings/codedeploy/internal/app/models";
 import type { DeployRequest, DeployResult, HookPlan, HookSpec, SSHTarget } from "../../bindings/codedeploy/internal/deploy/models";
 
-export type { AppPaths, FileFilter, DeployRequest, DeployResult, HookPlan, HookSpec, SSHTarget };
+export type { AppPaths, FileFilter, UpdateInfo, DeployRequest, DeployResult, HookPlan, HookSpec, SSHTarget };
 
 export function errorMessage(error: unknown): string {
   if (!error) return "未知错误";
@@ -63,6 +63,14 @@ export async function encryptText(plaintext: string, password: string): Promise<
 
 export async function decryptText(envelopeText: string, password: string): Promise<string> {
   return SystemService.DecryptText(envelopeText, password);
+}
+
+export async function checkUpdate(currentVersion: string): Promise<UpdateInfo> {
+  return UpdateService.CheckUpdate(currentVersion);
+}
+
+export async function downloadAndInstallUpdate(downloadUrl: string, assetName: string): Promise<string> {
+  return UpdateService.DownloadAndInstall(downloadUrl, assetName);
 }
 
 export async function testConnection(target: SSHTarget): Promise<void> {
