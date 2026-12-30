@@ -8,12 +8,29 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 )
 
 // LineHandler 接收一行输出；stream 为 stdout / stderr。
 type LineHandler func(stream string, text string)
+
+// ExpandHome 将路径开头的 ~ 展开为当前用户主目录。
+func ExpandHome(p string) string {
+	p = strings.TrimSpace(p)
+	if p != "~" && !strings.HasPrefix(p, "~/") && !strings.HasPrefix(p, `~\`) {
+		return p
+	}
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return p
+	}
+	if len(p) == 1 {
+		return home
+	}
+	return filepath.Join(home, p[2:])
+}
 
 // BuildEnv 将用户环境变量合并到系统环境：PATH 追加，其余同名覆盖。
 func BuildEnv(extra map[string]string) []string {

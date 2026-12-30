@@ -61,6 +61,7 @@ func (e *Engine) RunDeploy(req DeployRequest) (DeployResult, error) {
 	if req.BackupMode == "" {
 		req.BackupMode = "none"
 	}
+	req.ProjectPath = ExpandHome(req.ProjectPath)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	e.mu.Lock()
@@ -238,12 +239,12 @@ func (r *runState) version() string {
 }
 
 func (r *runState) resolveArtifactPath() (string, error) {
-	artifact := strings.TrimSpace(r.req.ArtifactPath)
+	artifact := ExpandHome(r.req.ArtifactPath)
 	if artifact == "" {
 		return "", errors.New("产物路径不能为空")
 	}
 	if !filepath.IsAbs(artifact) {
-		artifact = filepath.Join(r.req.ProjectPath, artifact)
+		artifact = filepath.Join(ExpandHome(r.req.ProjectPath), artifact)
 	}
 	return filepath.Clean(artifact), nil
 }

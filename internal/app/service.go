@@ -143,7 +143,7 @@ func (s *SystemService) WriteTextFile(path, content string) error {
 
 // OpenInExplorer 在系统文件管理器中打开目录（或定位文件）。
 func (s *SystemService) OpenInExplorer(path string) error {
-	path = strings.TrimSpace(path)
+	path = deploy.ExpandHome(path)
 	if path == "" {
 		return errors.New("路径不能为空")
 	}
@@ -181,7 +181,7 @@ func (s *SystemService) OpenInExplorer(path string) error {
 
 // EnsureDir 确保目录存在。
 func (s *SystemService) EnsureDir(path string) error {
-	path = strings.TrimSpace(path)
+	path = deploy.ExpandHome(path)
 	if path == "" {
 		return errors.New("路径不能为空")
 	}

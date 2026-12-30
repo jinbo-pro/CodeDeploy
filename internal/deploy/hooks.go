@@ -237,7 +237,7 @@ func (r *runState) runCommandHook(ctx context.Context, stage string, spec HookSp
 		return nil
 	}
 
-	cwd := strings.TrimSpace(spec.Cwd)
+	cwd := ExpandHome(spec.Cwd)
 	if cwd == "" {
 		cwd = r.req.ProjectPath
 	} else if !filepath.IsAbs(cwd) {

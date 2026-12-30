@@ -28,7 +28,7 @@ type backupMeta struct {
 
 // LocalBackup 把产物复制到 <backupDir>/<taskId>/<version>-<文件名> 并写入元信息。
 func LocalBackup(req DeployRequest, defaultBackupDir, artifactPath, artifactName, version string) (string, int64, error) {
-	backupRoot := req.BackupDir
+	backupRoot := ExpandHome(req.BackupDir)
 	if backupRoot == "" {
 		backupRoot = defaultBackupDir
 	}

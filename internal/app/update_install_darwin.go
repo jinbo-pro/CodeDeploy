@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 )
 
 // installUpdate 解压 zip 更新包并替换当前 .app 应用包，然后启动新版本。
@@ -38,13 +39,26 @@ func installUpdate(downloadedPath, assetName string) (string, error) {
 	if currentAppPath == "" {
 		return "", errors.New("当前不是从 .app 应用包运行，无法自动替换，请手动安装更新")
 	}
+	if strings.Contains(executable, "/AppTranslocation/") {
+		return "", errors.New("应用正在从只读隔离位置运行（通常是从“下载”目录直接打开），请先将 CodeDeploy 拖入“应用程序”文件夹后再使用自动更新")
+	}
+	if strings.HasPrefix(currentAppPath, "/Volumes/") {
+		return "", errors.New("应用正在从磁盘映像（DMG）直接运行，请先将 CodeDeploy 拖入“应用程序”文件夹后再使用自动更新")
+	}
 
 	parentDir := filepath.Dir(currentAppPath)
+	// 清理上次更新遗留的暂存目录（旧应用包），避免长期占用磁盘。
+	cleanupStaleUpdateDirs(parentDir)
 	stageRoot, err := os.MkdirTemp(parentDir, ".codedeploy-update-*")
 	if err != nil {
-		return "", fmt.Errorf("当前应用目录不可写（%s），请手动安装更新", parentDir)
+		return "", fmt.Errorf("当前应用目录不可写（%s），请将 CodeDeploy 移动到可写目录（如“应用程序”文件夹）后重试，或手动安装更新", parentDir)
 	}
-	defer os.RemoveAll(stageRoot)
+	keepStage := false
+	defer func() {
+		if !keepStage {
+			_ = os.RemoveAll(stageRoot)
+		}
+	}()
 
 	stagedApp := filepath.Join(stageRoot, filepath.Base(currentAppPath))
 	if out, err := exec.Command("ditto", newAppPath, stagedApp).CombinedOutput(); err != nil {
@@ -64,7 +78,30 @@ func installUpdate(downloadedPath, assetName string) (string, error) {
 		_ = os.Rename(backupPath, currentAppPath)
 		return "", fmt.Errorf("启动新版本失败：%w", err)
 	}
+	keepStage = true
+	// 当前进程仍在从旧应用包运行，延迟到进程退出后再清理暂存目录。
+	scheduleStageCleanup(stageRoot)
 	return "更新已安装，应用正在重新启动", nil
+}
+
+// cleanupStaleUpdateDirs 清理应用目录下上次更新遗留的暂存目录。
+func cleanupStaleUpdateDirs(parentDir string) {
+	entries, err := os.ReadDir(parentDir)
+	if err != nil {
+		return
+	}
+	for _, entry := range entries {
+		if entry.IsDir() && strings.HasPrefix(entry.Name(), ".codedeploy-update-") {
+			_ = os.RemoveAll(filepath.Join(parentDir, entry.Name()))
+		}
+	}
+}
+
+// scheduleStageCleanup 启动独立的清理进程，等当前应用退出后删除暂存目录（含旧应用包）。
+func scheduleStageCleanup(stageRoot string) {
+	cmd := exec.Command("/bin/sh", "-c", `sleep 4; rm -rf -- "$1"`, "sh", stageRoot)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	_ = cmd.Start()
 }
 
 func findAppBundle(dir string) (string, error) {

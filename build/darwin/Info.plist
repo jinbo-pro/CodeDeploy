@@ -25,5 +25,7 @@
             <string>true</string>
         <key>NSHumanReadableCopyright</key>
             <string>© 2026, CodeDeploy</string>
+        <key>NSLocalNetworkUsageDescription</key>
+            <string>CodeDeploy 需要访问本地网络，以通过 SSH 连接并部署到局域网服务器。</string>
     </dict>
 </plist>

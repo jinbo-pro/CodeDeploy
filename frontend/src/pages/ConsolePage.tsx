@@ -13,6 +13,7 @@ import {
   Search,
   Trash2,
 } from "lucide-react";
+import { Clipboard } from "@wailsio/runtime";
 import { toast } from "sonner";
 import TerminalView from "../components/TerminalView";
 import { Badge, type BadgeProps } from "../components/ui/badge";
@@ -185,10 +186,15 @@ export default function ConsolePage() {
         ? logsToText(currentLogs, (line) => mergedTaskNameMap.get(line) || "")
         : logsToText(currentLogs);
     try {
-      await navigator.clipboard.writeText(text);
+      await Clipboard.SetText(text);
       toast.success("日志已复制到剪贴板");
     } catch {
-      toast.error("复制失败，请检查剪贴板权限");
+      try {
+        await navigator.clipboard.writeText(text);
+        toast.success("日志已复制到剪贴板");
+      } catch {
+        toast.error("复制失败，请检查剪贴板权限");
+      }
     }
   };
 
