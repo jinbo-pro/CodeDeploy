@@ -64,7 +64,7 @@ export default function Sidebar() {
 
       <div className="border-t border-border/70 px-4 py-3 text-[11px] leading-relaxed text-muted-foreground">
         <div>桌面端</div>
-        <div>v1.0.0</div>
+        <div>v{__APP_VERSION__}</div>
       </div>
     </aside>
   );
