@@ -356,7 +356,7 @@ export default function DeployPage() {
           </div>
         </div>
 
-        <div className="mb-3 flex flex-col gap-1 rounded-lg bg-[#f7faf8] px-2.5 py-2">
+        <div className="mb-3 flex flex-col gap-1 rounded-lg bg-[#f7faf8] px-2.5 py-2 dark:bg-muted/40">
           <MetaRow label="构建命令">
             {task.buildCommand ? (
               <code className="rounded bg-primary/8 px-1 font-mono text-[11.5px] text-foreground/80">

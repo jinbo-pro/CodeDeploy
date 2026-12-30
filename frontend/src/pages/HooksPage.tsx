@@ -347,7 +347,7 @@ export default function HooksPage() {
                   const list = activeProfile.stages?.[stage.key] || [];
                   return (
                     <Card key={stage.key} className="gap-0 overflow-hidden py-0">
-                      <div className="flex items-center justify-between gap-2 border-b border-border/70 bg-[#fafcfb] px-3.5 py-2.5">
+                      <div className="flex items-center justify-between gap-2 border-b border-border/70 bg-[#fafcfb] px-3.5 py-2.5 dark:bg-muted/30">
                         <div className="flex min-w-0 flex-wrap items-center gap-2">
                           <span className="text-[14px] font-semibold text-foreground">{stage.label}</span>
                           <Badge variant="success">{stage.location}</Badge>
@@ -365,7 +365,7 @@ export default function HooksPage() {
                           list.map((hook, index) => (
                             <div
                               key={hook.id}
-                              className="flex items-start gap-3 rounded-md border border-border/80 bg-[#fbfdfc] px-3 py-2"
+                              className="flex items-start gap-3 rounded-md border border-border/80 bg-[#fbfdfc] px-3 py-2 dark:bg-muted/20"
                             >
                               <div className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[11.5px] font-semibold text-primary">
                                 {index + 1}

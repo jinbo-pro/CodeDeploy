@@ -1,7 +1,11 @@
-import { Rocket, Server, Settings, SquareTerminal, Webhook, type LucideIcon } from "lucide-react";
+import { useState } from "react";
+import { Moon, Rocket, Server, Settings, SquareTerminal, Sun, Webhook, type LucideIcon } from "lucide-react";
 import { useRuntimeStore } from "../stores/runtimeStore";
 import type { AppPage } from "../types";
 import Logo from "./Logo";
+import { Button } from "./ui/button";
+import { Tip } from "./ui/tooltip";
+import { getInitialTheme, toggleTheme, type ThemeMode } from "../lib/theme";
 import { cn } from "../lib/utils";
 
 interface NavItem {
@@ -23,6 +27,13 @@ export default function Sidebar() {
   const setPage = useRuntimeStore((s) => s.setPage);
   const runs = useRuntimeStore((s) => s.runs);
   const runningCount = Object.values(runs).filter((r) => r.status === "running" || r.status === "pending").length;
+  const [isDark, setIsDark] = useState(() => getInitialTheme() === "dark");
+
+  const handleToggleTheme = (e: React.MouseEvent<HTMLButtonElement>) => {
+    const next: ThemeMode = isDark ? "light" : "dark";
+    toggleTheme(next, { x: e.clientX, y: e.clientY });
+    setIsDark(next === "dark");
+  };
 
   return (
     <aside className="flex w-[200px] shrink-0 flex-col border-r border-border bg-card">
@@ -62,9 +73,24 @@ export default function Sidebar() {
         })}
       </nav>
 
-      <div className="border-t border-border/70 px-4 py-3 text-[11px] leading-relaxed text-muted-foreground">
-        <div>桌面端</div>
-        <div>v{__APP_VERSION__}</div>
+      <div className="flex items-center justify-between gap-2 border-t border-border/70 px-4 py-3 text-[11px] leading-relaxed text-muted-foreground">
+        <div>
+          <div>桌面端</div>
+          <div>v{__APP_VERSION__}</div>
+        </div>
+        <Tip content={isDark ? "切换亮色模式" : "切换暗黑模式"}>
+          <span className="inline-flex">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="text-muted-foreground hover:text-foreground"
+              aria-label={isDark ? "切换亮色模式" : "切换暗黑模式"}
+              onClick={handleToggleTheme}
+            >
+              {isDark ? <Sun className="size-4" /> : <Moon className="size-4" />}
+            </Button>
+          </span>
+        </Tip>
       </div>
     </aside>
   );

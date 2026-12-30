@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
   --background: oklch(0.985 0.004 155);
   --foreground: oklch(0.24 0.02 155);
@@ -21,6 +23,28 @@
   --input: oklch(0.89 0.008 155);
   --ring: oklch(0.52 0.105 158);
   --radius: 0.5rem;
+}
+
+.dark {
+  --background: oklch(0.17 0.012 160);
+  --foreground: oklch(0.93 0.008 155);
+  --card: oklch(0.21 0.014 160);
+  --card-foreground: oklch(0.93 0.008 155);
+  --popover: oklch(0.23 0.014 160);
+  --popover-foreground: oklch(0.93 0.008 155);
+  --primary: oklch(0.68 0.13 158);
+  --primary-foreground: oklch(0.16 0.02 160);
+  --secondary: oklch(0.27 0.014 160);
+  --secondary-foreground: oklch(0.9 0.008 155);
+  --muted: oklch(0.26 0.012 160);
+  --muted-foreground: oklch(0.7 0.015 155);
+  --accent: oklch(0.29 0.025 160);
+  --accent-foreground: oklch(0.93 0.02 158);
+  --destructive: oklch(0.65 0.2 27);
+  --destructive-foreground: oklch(0.98 0 0);
+  --border: oklch(0.32 0.014 160);
+  --input: oklch(0.36 0.014 160);
+  --ring: oklch(0.68 0.13 158);
 }
 
 @theme inline {
@@ -168,4 +192,33 @@
 .task-card.is-running {
   border-color: #187b53;
   box-shadow: 0 0 0 2px rgba(24, 123, 83, 0.12);
+}
+
+/* 暗黑模式细节适配 */
+.dark ::-webkit-scrollbar-thumb {
+  background: #33463f;
+}
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: #465d54;
+}
+.dark .task-card:hover {
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  border-color: #2f6b55;
+}
+.dark .task-card.is-running {
+  border-color: #3f9d74;
+  box-shadow: 0 0 0 2px rgba(63, 157, 116, 0.22);
+}
+
+/* 主题切换：关闭默认交叉淡入淡出，由圆形扩散裁剪动画接管 */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+::view-transition-old(root) {
+  z-index: 1;
+}
+::view-transition-new(root) {
+  z-index: 2;
 }
