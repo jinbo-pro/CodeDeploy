@@ -19,6 +19,11 @@ func shellCommand(command string) (string, []string) {
 	return "cmd.exe", []string{"/C", command}
 }
 
+// augmentEnv 在 Windows 下无需额外处理环境变量。
+func augmentEnv(env []string) []string {
+	return env
+}
+
 // envKey 在 Windows 下环境变量名不区分大小写，统一转为大写比较。
 func envKey(name string) string {
 	return strings.ToUpper(name)

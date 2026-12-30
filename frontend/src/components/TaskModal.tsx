@@ -209,9 +209,7 @@ export default function TaskModal({ open, task, defaultProjectId, onCancel }: Ta
   const pickFile = async () => {
     try {
       const filters =
-        form.type === "java"
-          ? [{ displayName: "JAR 文件 (*.jar)", pattern: "*.jar" }]
-          : [{ displayName: "所有文件", pattern: "*.*" }];
+        form.type === "java" ? [{ displayName: "JAR 文件 (*.jar)", pattern: "*.jar" }] : [];
       const file = await bridge.selectFile(form.type === "java" ? "选择 jar 文件" : "选择产物文件", filters);
       if (file) patch("artifactPath", file);
     } catch (error) {

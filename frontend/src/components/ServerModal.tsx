@@ -166,9 +166,7 @@ export default function ServerModal({ open, server, onCancel }: ServerModalProps
 
   const handleImportKey = async () => {
     try {
-      const selected = await bridge.selectFile("选择私钥文件", [
-        { displayName: "私钥文件", pattern: "*.pem;*.key;*" },
-      ]);
+      const selected = await bridge.selectFile("选择私钥文件");
       if (!selected) return;
       const content = await bridge.readTextFile(selected);
       setForm((prev) => ({ ...prev, privateKey: content, authType: "privateKey" }));

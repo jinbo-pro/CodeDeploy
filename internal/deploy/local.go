@@ -67,7 +67,7 @@ func RunLocalCommand(ctx context.Context, command, cwd string, env map[string]st
 	if cwd != "" {
 		cmd.Dir = cwd
 	}
-	cmd.Env = BuildEnv(env)
+	cmd.Env = augmentEnv(BuildEnv(env))
 	// 平台相关的进程属性（Windows 隐藏控制台窗口，Unix 独立进程组）。
 	prepareCommand(cmd)
 	cmd.Cancel = func() error {
