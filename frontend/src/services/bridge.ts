@@ -57,6 +57,14 @@ export async function removeFile(path: string): Promise<void> {
   await SystemService.RemoveFile(path);
 }
 
+export async function encryptText(plaintext: string, password: string): Promise<string> {
+  return SystemService.EncryptText(plaintext, password);
+}
+
+export async function decryptText(envelopeText: string, password: string): Promise<string> {
+  return SystemService.DecryptText(envelopeText, password);
+}
+
 export async function testConnection(target: SSHTarget): Promise<void> {
   await ServerService.TestConnection(target);
 }

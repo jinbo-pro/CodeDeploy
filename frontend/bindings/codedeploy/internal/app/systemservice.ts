@@ -15,6 +15,20 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 import * as $models from "./models.js";
 
 /**
+ * DecryptText 使用密码解密 EncryptText 生成的 JSON 信封并返回明文。
+ */
+export function DecryptText(envelopeText: string, password: string): $CancellablePromise<string> {
+    return $Call.ByID(2803794203, envelopeText, password);
+}
+
+/**
+ * EncryptText 使用密码派生密钥并以 AES-256-GCM 加密文本，返回 JSON 信封。
+ */
+export function EncryptText(plaintext: string, password: string): $CancellablePromise<string> {
+    return $Call.ByID(16307975, plaintext, password);
+}
+
+/**
  * EnsureDir 确保目录存在。
  */
 export function EnsureDir(path: string): $CancellablePromise<void> {
@@ -26,7 +40,7 @@ export function GetPaths(): $CancellablePromise<$models.AppPaths> {
 }
 
 /**
- * OpenInExplorer 在资源管理器中打开目录（或定位文件）。
+ * OpenInExplorer 在系统文件管理器中打开目录（或定位文件）。
  */
 export function OpenInExplorer(path: string): $CancellablePromise<void> {
     return $Call.ByID(586362979, path);

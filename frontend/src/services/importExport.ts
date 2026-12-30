@@ -2,6 +2,7 @@ import { newId } from "../db";
 import * as repo from "../db/repo";
 import { normalizeStages, HOOK_STAGE_KEYS } from "../constants/hooks";
 import { useDataStore } from "../stores/dataStore";
+import * as bridge from "./bridge";
 import type {
   BackupMode,
   DeployTask,
@@ -126,6 +127,141 @@ export async function hashConfig(value: unknown): Promise<string> {
     }
   }
   return sha256Fallback(text);
+}
+
+export const SERVER_EXPORT_KIND = "servers";
+export const SERVER_EXPORT_SCHEMA_VERSION = 1;
+
+export interface ServerExportPayload {
+  app: string;
+  kind: "servers";
+  schemaVersion: number;
+  exportedAt: number;
+  servers: Server[];
+}
+
+/** 构造服务器导出明文数据（调用方负责加密后再写入文件）。 */
+export function buildServerExportPayload(servers: Server[]): string {
+  const payload: ServerExportPayload = {
+    app: EXPORT_APP,
+    kind: SERVER_EXPORT_KIND,
+    schemaVersion: SERVER_EXPORT_SCHEMA_VERSION,
+    exportedAt: nowTs(),
+    servers,
+  };
+  return JSON.stringify(payload, null, 2);
+}
+
+/** 使用密码加密当前全部服务器配置，返回加密信封 JSON。 */
+export async function encryptServerExport(password: string): Promise<string> {
+  const servers = useDataStore.getState().servers;
+  const plaintext = buildServerExportPayload(servers);
+  return bridge.encryptText(plaintext, password);
+}
+
+/** 校验解密后的服务器导入数据。 */
+export function parseServerExportPayload(text: string): ServerExportPayload {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch (error) {
+    throw new Error(`解密后的数据解析失败：${error instanceof Error ? error.message : String(error)}`);
+  }
+  if (!parsed || typeof parsed !== "object") {
+    throw new Error("服务器导入文件格式不正确");
+  }
+  const payload = parsed as ServerExportPayload;
+  if (payload.app !== EXPORT_APP) {
+    throw new Error(`导入文件不是 CodeDeploy 导出的数据（app=${String(payload.app)}）`);
+  }
+  if (payload.kind !== SERVER_EXPORT_KIND) {
+    throw new Error("导入文件不是 CodeDeploy 导出的服务器配置");
+  }
+  if (Number(payload.schemaVersion) !== SERVER_EXPORT_SCHEMA_VERSION) {
+    throw new Error(`不支持的服务器导入数据版本：${String(payload.schemaVersion)}`);
+  }
+  if (!Array.isArray(payload.servers)) {
+    throw new Error("导入文件缺少 servers 字段");
+  }
+  return payload;
+}
+
+/** 用密码解密服务器导入文件并校验内容。 */
+export async function decryptServerImport(envelopeText: string, password: string): Promise<ServerExportPayload> {
+  const plaintext = await bridge.decryptText(envelopeText, password);
+  return parseServerExportPayload(plaintext);
+}
+
+/** 服务器合并标识：主机 + 端口 + 用户名。 */
+export function serverIdentityKey(server: Pick<Server, "host" | "port" | "username">): string {
+  const host = String(server.host ?? "").trim().toLowerCase();
+  const port = Number(server.port) || 22;
+  const username = String(server.username ?? "").trim();
+  return `${host}|${port}|${username}`;
+}
+
+/** 预览服务器导入的合并结果：IP+端口+用户名 相同覆盖，不同新增。 */
+export function previewServerImport(payload: ServerExportPayload): { total: number; added: number; updated: number } {
+  const keys = new Set(useDataStore.getState().servers.map((s) => serverIdentityKey(s)));
+  let added = 0;
+  let updated = 0;
+  for (const raw of payload.servers as unknown[]) {
+    if (!raw || typeof raw !== "object") continue;
+    const key = serverIdentityKey(normalizeServer(raw as Record<string, unknown>));
+    if (keys.has(key)) {
+      updated += 1;
+    } else {
+      added += 1;
+      keys.add(key);
+    }
+  }
+  return { total: added + updated, added, updated };
+}
+
+/**
+ * 导入服务器：主机 + 端口 + 用户名 相同的覆盖现有记录（保留原 id 与创建时间，任务引用不受影响），
+ * 不同的作为新服务器新增。
+ */
+export async function importServersPayload(
+  payload: ServerExportPayload,
+): Promise<{ added: number; updated: number }> {
+  const state = useDataStore.getState();
+  const existingServers = [...state.servers];
+  const byKey = new Map<string, Server>();
+  const usedIds = new Set(existingServers.map((s) => s.id));
+  for (const server of existingServers) {
+    byKey.set(serverIdentityKey(server), server);
+  }
+
+  let added = 0;
+  let updated = 0;
+  const now = nowTs();
+  for (const raw of payload.servers as unknown[]) {
+    if (!raw || typeof raw !== "object") continue;
+    const imported = normalizeServer(raw as Record<string, unknown>);
+    const key = serverIdentityKey(imported);
+    const existing = byKey.get(key);
+    if (existing) {
+      const record: Server = {
+        ...imported,
+        id: existing.id,
+        createdAt: existing.createdAt,
+        updatedAt: now,
+      };
+      byKey.set(key, record);
+      await useDataStore.getState().saveServer(record);
+      updated += 1;
+    } else {
+      let id = imported.id;
+      if (usedIds.has(id)) id = newId();
+      usedIds.add(id);
+      const record: Server = { ...imported, id, createdAt: imported.createdAt || now, updatedAt: now };
+      byKey.set(key, record);
+      await useDataStore.getState().saveServer(record);
+      added += 1;
+    }
+  }
+  return { added, updated };
 }
 
 export async function buildExportPayload(includeServers: boolean): Promise<string> {
