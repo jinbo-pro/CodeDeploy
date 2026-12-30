@@ -14,7 +14,8 @@ type AppPaths struct {
 	TempDir          string `json:"tempDir"`
 }
 
-// ResolvePaths 计算 %APPDATA%\CodeDeploy 下的私有目录并确保存在。
+// ResolvePaths 计算应用私有目录并确保存在：
+// Windows 为 %APPDATA%\CodeDeploy，macOS 为 ~/Library/Application Support/CodeDeploy。
 func ResolvePaths() AppPaths {
 	configDir, err := os.UserConfigDir()
 	if err != nil {

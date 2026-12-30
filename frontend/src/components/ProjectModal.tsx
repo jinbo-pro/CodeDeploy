@@ -108,7 +108,7 @@ export default function ProjectModal({ open, project, onCancel }: ProjectModalPr
                   setPath(e.target.value);
                   if (errors.path) setErrors((prev) => ({ ...prev, path: undefined }));
                 }}
-                placeholder="本地项目根目录绝对路径，例如 E:\work\my-project"
+                placeholder="本地项目根目录绝对路径，例如 /Users/name/my-project 或 E:\work\my-project"
               />
               <Button variant="ghost" size="sm" className="rounded-none border-l border-border" onClick={pickDirectory}>
                 <FolderOpen className="size-3.5" />

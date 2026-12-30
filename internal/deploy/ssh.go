@@ -388,4 +388,10 @@ func restartAsRoot(ctx context.Context, client *ssh.Client, rootPassword, comman
 				recent = ""
 				statusCommand := command + "\n__codedeploy_status=$?; echo " + restartExitMarker + "$__codedeploy_status; exit $__codedeploy_status\n"
 				if err := send(statusCommand); err != nil {
-"\n"); err != nil {
+					return fmt.Errorf("写入重启命令失败：%w", err)
+				}
+				lastOutput = time.Now()
+			}
+		}
+	}
+}

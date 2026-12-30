@@ -30,7 +30,7 @@ func BuildEnv(extra map[string]string) []string {
 			result = append(result, entry)
 			continue
 		}
-		key := strings.ToUpper(entry[:idx])
+		key := envKey(entry[:idx])
 		if key == "PATH" {
 			existingPath = entry[idx+1:]
 		}
@@ -38,7 +38,7 @@ func BuildEnv(extra map[string]string) []string {
 		result = append(result, entry)
 	}
 	for k, v := range extra {
-		key := strings.ToUpper(k)
+		key := envKey(k)
 		if key == "PATH" {
 			if existingPath != "" {
 				v = existingPath + string(os.PathListSeparator) + v
@@ -55,19 +55,21 @@ func BuildEnv(extra map[string]string) []string {
 	return result
 }
 
-// RunLocalCommand 通过 cmd.exe /C 执行本地命令并流式回调输出。
+// RunLocalCommand 执行本地命令并流式回调输出：
+// Windows 通过 cmd.exe /C，macOS/Linux 通过用户 Shell。
 func RunLocalCommand(ctx context.Context, command, cwd string, env map[string]string, onLine LineHandler) error {
 	command = strings.TrimSpace(command)
 	if command == "" {
 		return nil
 	}
-	cmd := exec.CommandContext(ctx, "cmd.exe", "/C", command)
+	shell, args := shellCommand(command)
+	cmd := exec.CommandContext(ctx, shell, args...)
 	if cwd != "" {
 		cmd.Dir = cwd
 	}
 	cmd.Env = BuildEnv(env)
-	// 使用隐藏窗口，避免桌面应用弹出黑色控制台。
-	hideWindow(cmd)
+	// 平台相关的进程属性（Windows 隐藏控制台窗口，Unix 独立进程组）。
+	prepareCommand(cmd)
 	cmd.Cancel = func() error {
 		if cmd.Process == nil {
 			return nil

@@ -2,7 +2,7 @@
   "name": "codedeploy",
   "private": true,
   "version": "1.0.1",
-  "description": "基于 Wails 3 + Go + React 的 Windows 桌面部署工具",
+  "description": "基于 Wails 3 + Go + React 的跨平台桌面部署工具",
   "type": "module",
   "engines": {
     "node": ">=20.19.0"

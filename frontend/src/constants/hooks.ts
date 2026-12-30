@@ -74,7 +74,7 @@ export const BUILTIN_HOOKS: BuiltinHookMeta[] = [
   { name: "upload", label: "upload · 上传文件", description: "上传产物到当前部署目录（Java 为临时文件 + 原子替换）" },
   { name: "extract", label: "extract · 解压文件", description: "在远程部署目录解压 tar.gz（前端项目）" },
   { name: "restart", label: "restart · 重启服务", description: "在 jar 所在目录执行重启命令（Java 项目）" },
-  { name: "notify", label: "notify · 完成通知", description: "发送 Windows 完成通知" },
+  { name: "notify", label: "notify · 完成通知", description: "发送系统完成通知" },
 ];
 
 export function builtinMeta(name: BuiltinHookName): BuiltinHookMeta {

@@ -589,7 +589,7 @@ export default function TaskModal({ open, task, defaultProjectId, onCancel }: Ta
                     next[index] = { ...row, value: e.target.value };
                     patch("envList", next);
                   }}
-                  placeholder="变量值，如 D:\Java\jdk17"
+                  placeholder="变量值，如 /usr/local/jdk17 或 D:\Java\jdk17"
                   className="flex-[1.6]"
                 />
                 <Button

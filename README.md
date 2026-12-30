@@ -1,6 +1,6 @@
 # CodeDeploy
 
-基于 Wails 3 + Go + React 的 Windows 桌面项目部署工具，用于把本地前端项目与 Java 项目构建并部署到 Linux 服务器。
+基于 Wails 3 + Go + React 的跨平台桌面项目部署工具（支持 Windows 与 macOS），用于把本地前端项目与 Java 项目构建并部署到 Linux 服务器。
 
 ## 功能特性
 
@@ -13,7 +13,7 @@
 - **实时控制台**：流式日志、上传进度、单任务 / 合并视图、关键字高亮、自动滚动、日志复制与导出、取消任务 / 取消全部。
 - **钩子方案**：按「上传前 → 连接后 → 上传 → 上传后 → 部署成功 / 部署失败」6 个阶段自由编排内置钩子与自定义命令钩子，支持超时、失败继续、非 0 仅告警。
 - **历史记录**：记录每次运行的状态、耗时与完整日志，支持查看、删除与清空。
-- **系统通知**：任务 / 批次完成后发送 Windows 通知（可关闭）。
+- **系统通知**：任务 / 批次完成后发送系统通知（Windows / macOS，可关闭）。
 - **数据导入导出**：导出为 JSON（服务器数据默认不导出，包含时给出明文凭据安全提示），导入时校验版本、预览数量并按配置哈希去重（相同配置覆盖，不同配置新增，自动重映射引用）。
 - **数据本地存储**：业务数据保存在本机 IndexedDB，不依赖服务端；卸载或清空数据前请自行导出备份。
 
@@ -24,29 +24,31 @@
 
 ## 环境要求
 
-- Windows 10/11（WebView2 Runtime）
+- Windows 10/11（WebView2 Runtime）或 macOS 12+（Intel / Apple Silicon）
 - Go 1.26+
 - Node.js >= 20.19.0、npm
 - Wails v3 CLI：
 
-  ```powershell
+  ```bash
   go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0
   ```
+
+- macOS 需要 Xcode Command Line Tools（`xcode-select --install`），构建 `.app` 依赖 CGO
 
 ## 开发与构建
 
 首次拉取后在仓库根目录安装依赖：
 
-```powershell
+```bash
 npm run setup
 ```
 
-常用命令：
+常用命令（Windows PowerShell / macOS 终端通用）：
 
-```powershell
+```bash
 npm run dev                  # 启动 Wails 开发模式（Go 热重载 + 前端 HMR）
 npm run build                # 构建桌面应用（自动构建前端并生成绑定），产物在 bin/
-npm run package              # 打包安装包（Windows 默认 NSIS）
+npm run package              # 打包应用（Windows 为 NSIS 安装包，macOS 为 .app）
 npm run run                  # 运行已构建的应用
 
 npm run build:frontend       # 只构建前端
@@ -58,11 +60,13 @@ npm run generate:bindings    # 重新生成 Go Service 的前端绑定
 构建产物：
 
 ```text
-bin/codedeploy.exe                                    # 可执行文件
-build/windows/nsis/codedeploy-installer.exe           # NSIS 安装包（npm run package）
+bin/codedeploy.exe                                    # Windows 可执行文件
+build/windows/nsis/codedeploy-installer.exe           # Windows NSIS 安装包（npm run package）
+bin/codedeploy.app                                    # macOS 应用包（npm run package）
+bin/codedeploy.dmg                                    # macOS 安装镜像（wails3 task darwin:package:dmg）
 ```
 
-`npm run package` 需要本机已安装 NSIS（`makensis`）。应用名称、版本等信息在 `build/config.yml` 的 `info` 段与 `build/windows/info.json` 维护。
+`npm run package` 在 Windows 需要本机已安装 NSIS（`makensis`）；在 macOS 生成 ad-hoc 签名的 `.app`，如需分发可执行 `wails3 task darwin:sign` 或 `wails3 task darwin:sign:notarize`。应用名称、版本等信息在 `build/config.yml` 的 `info` 段、`build/darwin/Info*.plist` 与 `build/windows/info.json` 维护（`npm run bump-version` 会同步这些文件的版本号）。
 
 ## 目录结构
 
@@ -90,6 +94,8 @@ CodeDeploy/
 
 ## 部署流程说明
 
+本地构建命令与本地钩子命令：Windows 通过 `cmd.exe /C` 执行，macOS 通过用户登录 Shell（`$SHELL -lc`，默认 `/bin/zsh`）执行，以便加载 Homebrew 等用户环境变量。
+
 未选择钩子方案时使用内置流水线：
 
 **前端项目**
@@ -115,6 +121,6 @@ CodeDeploy/
 
 ## 本地数据与安全
 
-- 应用私有目录：`%APPDATA%\CodeDeploy\`，包含默认备份目录 `backups/`、运行日志 `logs/`、临时目录 `tmp/`。
+- 应用私有目录：Windows 为 `%APPDATA%\CodeDeploy\`，macOS 为 `~/Library/Application Support/CodeDeploy/`，包含默认备份目录 `backups/`、运行日志 `logs/`、临时目录 `tmp/`。
 - 服务器密码、私钥、root 密码保存在本机 IndexedDB；导出数据时默认不包含服务器，勾选包含会导出明文凭据，请妥善保管导出文件。
 - 本地备份元信息 `<版本>.meta.json` 仅记录任务与目标信息，不写入任何密码。

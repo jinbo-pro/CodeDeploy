@@ -245,7 +245,7 @@ async function persistRunFinish(params: {
       }`,
     );
 
-  // 任务级 Windows 通知（钩子方案已包含 notify 钩子时不重复发送）。
+  // 任务级系统通知（钩子方案已包含 notify 钩子时不重复发送）。
   if (settings.notifyOnFinish && !connectTest && !profileHasNotifyHook(profile)) {
     const action = connectTest ? "连接测试" : "部署";
     const title =

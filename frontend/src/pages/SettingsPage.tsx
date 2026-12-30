@@ -88,7 +88,10 @@ export default function SettingsPage() {
     setFormError({});
   }, [settings]);
 
-  const defaultBackupDir = paths?.defaultBackupDir || "%APPDATA%\\CodeDeploy\\backups";
+  const isMac = typeof navigator !== "undefined" && /Mac/i.test(navigator.platform);
+  const defaultBackupDir =
+    paths?.defaultBackupDir ||
+    (isMac ? "~/Library/Application Support/CodeDeploy/backups" : "%APPDATA%\\CodeDeploy\\backups");
   const effectiveBackupDir = settings.backupDir || defaultBackupDir;
 
   const pickBackupDir = async () => {
@@ -439,7 +442,7 @@ export default function SettingsPage() {
           <div className="border-b border-border/70 px-4 py-3 text-[14px] font-semibold text-foreground">通知设置</div>
           <div className="flex items-center justify-between gap-4 px-4 py-4">
             <div>
-              <div className="text-[13.5px] font-medium text-foreground">任务 / 批次完成后发送 Windows 系统通知</div>
+              <div className="text-[13.5px] font-medium text-foreground">任务 / 批次完成后发送系统通知</div>
               <div className="mt-0.5 text-[12.5px] text-muted-foreground">
                 单任务部署、批量部署与连接测试结束后通过系统通知中心提醒；钩子方案中已包含 notify 钩子时不会重复发送。
               </div>
@@ -501,7 +504,7 @@ export default function SettingsPage() {
             <div className="min-w-0 flex-1">
               <div className="text-[15px] font-semibold text-foreground">CodeDeploy</div>
               <div className="mt-0.5 text-[12.5px] text-muted-foreground">
-                基于 Wails3 的 Windows 桌面部署工具 · 版本 {__APP_VERSION__} · 构建时间 {__APP_BUILD_TIME__}
+                基于 Wails3 的桌面部署工具 · 版本 {__APP_VERSION__} · 构建时间 {__APP_BUILD_TIME__}
               </div>
               <div className="mt-3 overflow-hidden rounded-lg border border-border">
                 <InfoRow label="数据目录">

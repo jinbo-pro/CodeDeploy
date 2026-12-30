@@ -8,7 +8,7 @@ info:
   companyName: "CodeDeploy" # The name of the company
   productName: "CodeDeploy" # The name of the application
   productIdentifier: "com.codedeploy.app" # The unique product identifier
-  description: "基于 Wails3 的 Windows 桌面部署工具" # The application description
+  description: "基于 Wails3 的桌面部署工具" # The application description
   copyright: "(c) 2026, CodeDeploy" # Copyright text
   comments: "项目部署工具" # Comments
   version: "1.0.1" # The application version

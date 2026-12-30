@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/gen2brain/beeep"
@@ -140,7 +141,7 @@ func (s *SystemService) WriteTextFile(path, content string) error {
 	return nil
 }
 
-// OpenInExplorer 在资源管理器中打开目录（或定位文件）。
+// OpenInExplorer 在系统文件管理器中打开目录（或定位文件）。
 func (s *SystemService) OpenInExplorer(path string) error {
 	path = strings.TrimSpace(path)
 	if path == "" {
@@ -150,14 +151,30 @@ func (s *SystemService) OpenInExplorer(path string) error {
 	if err != nil {
 		return fmt.Errorf("路径不存在：%s", path)
 	}
+	cleanPath := filepath.Clean(path)
 	var cmd *exec.Cmd
-	if info.IsDir() {
-		cmd = exec.Command("explorer.exe", filepath.Clean(path))
-	} else {
-		cmd = exec.Command("explorer.exe", "/select,"+filepath.Clean(path))
+	switch runtime.GOOS {
+	case "windows":
+		if info.IsDir() {
+			cmd = exec.Command("explorer.exe", cleanPath)
+		} else {
+			cmd = exec.Command("explorer.exe", "/select,"+cleanPath)
+		}
+	case "darwin":
+		if info.IsDir() {
+			cmd = exec.Command("open", cleanPath)
+		} else {
+			cmd = exec.Command("open", "-R", cleanPath)
+		}
+	default:
+		if info.IsDir() {
+			cmd = exec.Command("xdg-open", cleanPath)
+		} else {
+			cmd = exec.Command("xdg-open", filepath.Dir(cleanPath))
+		}
 	}
 	if err := cmd.Start(); err != nil {
-		return fmt.Errorf("打开资源管理器失败：%w", err)
+		return fmt.Errorf("打开文件管理器失败：%w", err)
 	}
 	return nil
 }
@@ -217,7 +234,7 @@ func (s *DeployService) CancelDeploy(runID string) error {
 	return s.Engine.CancelDeploy(runID)
 }
 
-// NotifyService 发送 Windows 系统通知。
+// NotifyService 发送系统通知（Windows / macOS）。
 type NotifyService struct{}
 
 func (s *NotifyService) Notify(title, body string) error {

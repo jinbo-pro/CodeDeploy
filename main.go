@@ -38,7 +38,7 @@ func main() {
 
 	appInstance := application.New(application.Options{
 		Name:        "CodeDeploy",
-		Description: "基于 Wails3 的 Windows 桌面部署工具",
+		Description: "基于 Wails3 的桌面部署工具",
 		Services: []application.Service{
 			application.NewService(app.NewSystemService(paths, getApp)),
 			application.NewService(&app.ServerService{}),
@@ -64,11 +64,6 @@ func main() {
 		StartState:       application.WindowStateMaximised,
 		BackgroundColour: application.NewRGB(245, 247, 246),
 		URL:              "/",
-		Mac: application.MacWindow{
-			InvisibleTitleBarHeight: 50,
-			Backdrop:                application.MacBackdropTranslucent,
-			TitleBar:                application.MacTitleBarHiddenInset,
-		},
 	})
 
 	if err := appInstance.Run(); err != nil {

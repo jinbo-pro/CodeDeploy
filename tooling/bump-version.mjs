@@ -12,6 +12,8 @@
  *   - package.json                        （根工作区）
  *   - frontend/package.json               （前端包）
  *   - build/config.yml                    （Wails info.version）
+ *   - build/darwin/Info.plist             （macOS 发布版 Bundle 版本）
+ *   - build/darwin/Info.dev.plist         （macOS 开发版 Bundle 版本）
  *   - build/windows/info.json             （Windows 文件/产品版本）
  *   - build/windows/wails.exe.manifest    （清单程序集版本）
  */
@@ -21,6 +23,24 @@ import { fileURLToPath } from "node:url";
 import readline from "node:readline/promises";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+function plistVersionEntry(label, rel) {
+  return {
+    label,
+    rel,
+    read: (content) =>
+      content.match(/<key>CFBundleShortVersionString<\/key>\s*<string>([^<]+)<\/string>/)?.[1] || null,
+    write: (content, version) => {
+      const shortRe = /(<key>CFBundleShortVersionString<\/key>\s*<string>)[^<]+(<\/string>)/;
+      if (!shortRe.test(content)) {
+        throw new Error(`未找到 ${label} 中的 CFBundleShortVersionString 字段`);
+      }
+      return content
+        .replace(shortRe, `$1${version}$2`)
+        .replace(/(<key>CFBundleVersion<\/key>\s*<string>)[^<]+(<\/string>)/, `$1${version}$2`);
+    },
+  };
+}
 
 const FILES = [
   {
@@ -54,6 +74,8 @@ const FILES = [
       return content.replace(/^( {2}version:\s*")[^"]+(")/m, `$1${version}$2`);
     },
   },
+  plistVersionEntry("build/darwin/Info.plist", "build/darwin/Info.plist"),
+  plistVersionEntry("build/darwin/Info.dev.plist", "build/darwin/Info.dev.plist"),
   {
     label: "build/windows/info.json",
     rel: "build/windows/info.json",
