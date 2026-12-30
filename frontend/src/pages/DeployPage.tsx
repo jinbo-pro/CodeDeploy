@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Copy, Pencil, Play, Plus, Rocket, Search, Trash2, Zap } from "lucide-react";
+import { Copy, Pencil, Play, Plus, Rocket, Search, Server as ServerIcon, Trash2, Zap } from "lucide-react";
 import { toast } from "sonner";
 import BatchDeployModal from "../components/BatchDeployModal";
 import DeployConfirmModal from "../components/DeployConfirmModal";
@@ -9,6 +9,14 @@ import { Badge, type BadgeProps } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Checkbox } from "../components/ui/checkbox";
 import { confirm } from "../components/ui/confirm";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "../components/ui/dialog";
 import { Input } from "../components/ui/input";
 import { Progress } from "../components/ui/progress";
 import { Tip } from "../components/ui/tooltip";
@@ -74,6 +82,8 @@ export default function DeployPage() {
   const [editingTask, setEditingTask] = useState<DeployTask | null>(null);
   const [confirmState, setConfirmState] = useState<{ task: DeployTask; mode: "deploy" | "quick" } | null>(null);
   const [batchOpen, setBatchOpen] = useState(false);
+  // 进入部署任务页时若尚未配置任何服务器，弹窗提醒前往新增。
+  const [serverReminderOpen, setServerReminderOpen] = useState(() => servers.length === 0);
 
   const runningByTask = useMemo(() => {
     const map = new Map<string, RunState>();
@@ -666,6 +676,31 @@ export default function DeployPage() {
         onConfirm={handleConfirmDeploy}
       />
       <BatchDeployModal open={batchOpen} taskIds={selectedIds} onCancel={() => setBatchOpen(false)} />
+
+      <Dialog open={serverReminderOpen} onOpenChange={setServerReminderOpen}>
+        <DialogContent className="max-w-[440px]">
+          <DialogHeader>
+            <DialogTitle>还没有配置服务器</DialogTitle>
+            <DialogDescription>
+              部署任务需要选择目标服务器。请先前往「服务器管理」新增服务器，再回来创建或部署任务。
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setServerReminderOpen(false)}>
+              稍后再说
+            </Button>
+            <Button
+              onClick={() => {
+                setServerReminderOpen(false);
+                setPage("servers");
+              }}
+            >
+              <ServerIcon className="size-4" />
+              去新增服务器
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
