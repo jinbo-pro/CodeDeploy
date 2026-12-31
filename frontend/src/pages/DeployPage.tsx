@@ -699,7 +699,19 @@ export default function DeployPage() {
         </section>
       </div>
 
-      <ProjectModal open={projectModalOpen} project={editingProject} onCancel={() => setProjectModalOpen(false)} />
+      <ProjectModal
+        open={projectModalOpen}
+        project={editingProject}
+        onCancel={() => setProjectModalOpen(false)}
+        onSaved={(project, isNew) => {
+          // 新增项目后自动选中，方便继续为该项目建设部署任务。
+          if (isNew) {
+            setActiveProjectId(project.id);
+            setSelectedIds([]);
+            setProjectSearch("");
+          }
+        }}
+      />
       <TaskModal
         open={taskModalOpen}
         task={editingTask}

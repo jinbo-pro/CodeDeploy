@@ -22,9 +22,10 @@ interface ProjectModalProps {
   open: boolean;
   project: Project | null;
   onCancel: () => void;
+  onSaved?: (project: Project, isNew: boolean) => void;
 }
 
-export default function ProjectModal({ open, project, onCancel }: ProjectModalProps) {
+export default function ProjectModal({ open, project, onCancel, onSaved }: ProjectModalProps) {
   const saveProject = useDataStore((s) => s.saveProject);
   const [name, setName] = useState("");
   const [path, setPath] = useState("");
@@ -77,6 +78,7 @@ export default function ProjectModal({ open, project, onCancel }: ProjectModalPr
       };
       await saveProject(record);
       toast.success(project ? "项目已更新" : "项目已添加");
+      onSaved?.(record, !project);
       onCancel();
     } catch (error) {
       toast.error(`保存失败：${bridge.errorMessage(error)}`);
