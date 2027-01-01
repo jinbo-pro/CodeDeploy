@@ -24,16 +24,18 @@ type EngineOptions struct {
 
 // Engine 管理部署运行态、日志与取消。
 type Engine struct {
-	opts   EngineOptions
-	mu     sync.Mutex
-	runs   map[string]context.CancelFunc
-	logMu  sync.Mutex
+	opts         EngineOptions
+	mu           sync.Mutex
+	runs         map[string]context.CancelFunc
+	workflowRuns map[string]*workflowRunHandle
+	logMu        sync.Mutex
 }
 
 func NewEngine(opts EngineOptions) *Engine {
 	return &Engine{
-		opts: opts,
-		runs: make(map[string]context.CancelFunc),
+		opts:         opts,
+		runs:         make(map[string]context.CancelFunc),
+		workflowRuns: make(map[string]*workflowRunHandle),
 	}
 }
 

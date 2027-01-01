@@ -113,17 +113,17 @@ git push <remote> v1.2.0
 CodeDeploy/
 ├── main.go                      # Wails 入口：注册服务、事件与主窗口
 ├── internal/
-│   ├── app/                     # 后端服务：系统/服务器/部署/通知/更新
-│   └── deploy/                  # 部署引擎：本地命令、tar.gz、SSH/SFTP、备份、前端/Java 流水线、钩子
+│   ├── app/                     # 后端服务：系统/服务器/部署/工作流/通知/更新
+│   └── deploy/                  # 部署引擎：本地命令、tar.gz、SSH/SFTP、备份、前端/Java 流水线、钩子、工作流引擎
 ├── frontend/                    # React + TypeScript + Tailwind + shadcn/ui 界面
 │   ├── src/
-│   │   ├── pages/               # 部署任务 / 服务器管理 / 钩子管理 / 控制台 / 设置
-│   │   ├── components/          # 弹窗、终端、侧栏、状态栏等
+│   │   ├── pages/               # 工作流 / 部署任务 / 服务器管理 / 钩子管理 / 控制台 / 设置
+│   │   ├── components/          # 弹窗、终端、工作流编辑器/运行面板、侧栏、状态栏等
 │   │   ├── components/ui/       # shadcn/ui 风格基础组件（基于 Radix UI）
 │   │   ├── stores/              # zustand 数据态与运行态
 │   │   ├── db/                  # IndexedDB（idb）与仓储层
-│   │   ├── services/            # Wails 桥接、部署调度、事件订阅、导入导出
-│   │   ├── constants/           # 钩子阶段与模板定义
+│   │   ├── services/            # Wails 桥接、部署/工作流调度、事件订阅、导入导出
+│   │   ├── constants/           # 钩子阶段与工作流模板/校验规则
 │   │   └── types/               # 前端类型定义
 │   └── bindings/                # wails3 自动生成的 Go 绑定
 ├── build/                       # Wails 构建配置、图标与打包脚本
@@ -140,6 +140,7 @@ CodeDeploy/
 - `SystemService`：应用路径、文件选择/读写、打开目录、文本加解密（`EncryptText` / `DecryptText`）。
 - `ServerService`：SSH 连接测试。
 - `DeployService`：包装部署引擎的 `RunDeploy` / `CancelDeploy`。
+- `WorkflowService`：包装工作流引擎的 `RunWorkflow` / `CancelWorkflow`。
 - `NotifyService`：任务完成系统通知。
 - `UpdateService`：检查 GitHub Release 更新、下载并安装（`internal/app/update*.go`）。
 
@@ -175,6 +176,20 @@ CodeDeploy/
 
 选择钩子方案后，构建命令仍先执行，之后按方案阶段执行并替代内置流水线。阶段顺序固定为：上传前 → 连接后 → 上传（每个部署目录执行一次）→ 上传后 → 部署成功 / 部署失败。
 
+### 自定义工作流（`internal/deploy/workflow_*.go`）
+
+工作流是与单任务部署相互独立的执行引擎，由前端组装 `WorkflowRequest` 调用 `WorkflowService.RunWorkflow`，后端通过事件回推进度：
+
+- `workflow_engine.go`：阶段串行、阶段内节点并行（`concurrency` 上限 3，最大 20）；`failFast` 在节点失败时取消同阶段运行中节点并跳过后续阶段；支持节点执行条件 `runOn`（`success` 默认 / `failure` / `always`），失败后收尾节点在主流程结束后以独立 15 分钟上下文补跑（用户主动取消时不补跑）；`CancelWorkflow(runID)` 取消对应上下文。
+- `workflow_build.go`：构建节点（本地命令 + 工作目录 + 环境变量）、命令节点（本地 / 远程指定服务器，支持工作目录与超时）、通知节点（系统通知）。
+- `workflow_deploy.go`：部署节点。先校验产物（Java 为 jar 文件，前端目录会打包为 `tar.gz`），再按每台服务器独立 `remotePath` 并行上传（受并发上限约束）；Java 沿用 `.uploading` + 原子替换，支持远程备份 `<backupVersion>-<文件名>` 与本地备份 `<backupDir>/<workflowId>/<版本>-<文件名>`；上传完成后按重启策略执行：
+  - `rolling_strict`：逐台重启并健康检查，任意一台失败即中断；开启 `autoRollback` 且为 Java + 远程备份时，尽力恢复备份并重启旧版本；
+  - `rolling_any`：逐台重启并健康检查，至少一台健康即视为成功（有失败项标记 `warning`），全部失败才 `failed`；
+  - `batch`：并行重启并并行健康检查，仅输出逐台结果与汇总，有失败项标记 `warning` 不中断后续阶段。
+- `workflow_health.go`：远程健康检查命令，退出码 0 视为健康，支持 `attempts`（默认 1）、`interval`（默认 2000ms）、`timeout`（默认 60000ms）重试等待。
+
+工作流事件：`workflow:status`、`workflow:node`、`workflow:log`、`workflow:progress`，前端在 `frontend/src/services/events.ts` 注册并分发到 `runtimeStore`。前端请求组装与模板变量替换位于 `frontend/src/services/workflow.ts`，可用的模板变量为 `{{project.path}}`、`{{project.name}}`、`{{workflow.name}}`、`{{workflow.id}}`、`{{workflow.backupVersion}}`、`{{run.id}}`，远端路径额外支持 `{{server.name}}`、`{{server.host}}`、`{{server.port}}`、`{{server.username}}`。工作流运行结束后写回 `workflow.runtime`（上次状态、备份版本），本地备份节点结果写入本地备份记录，完整日志写入工作流历史。
+
 ### 服务器配置加密导入导出
 
 - 明文数据格式：`{ app: "CodeDeploy", kind: "servers", schemaVersion: 1, exportedAt, servers }`。
@@ -192,7 +207,7 @@ CodeDeploy/
 
 ### 数据存储
 
-- 业务数据（项目、任务、服务器、钩子方案、设置、历史、备份记录）保存在本机 IndexedDB。
+- 业务数据（项目、任务、服务器、工作流、钩子方案、设置、部署历史、工作流历史、备份记录）保存在本机 IndexedDB（`DB_VERSION = 2` 新增 `workflows` 与 `workflowRunHistory` 表）。
 - localStorage 记录界面偏好：`codedeploy.activeProjectId`（上次选中的项目）、`codedeploy.taskType`（上次新建任务的类型）。
 - 应用私有目录：Windows 为 `%APPDATA%\CodeDeploy\`，macOS 为 `~/Library/Application Support/CodeDeploy/`，包含默认备份目录 `backups/`、运行日志 `logs/`、临时目录 `tmp/`。
 - 本地备份元信息 `<版本>.meta.json` 仅记录任务与目标信息，不写入任何密码。

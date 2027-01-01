@@ -7,6 +7,8 @@ import type {
   Server,
   Settings,
   DeployTask,
+  Workflow,
+  WorkflowRunHistory,
 } from "../types";
 
 export interface CodeDeployDB extends DBSchema {
@@ -29,10 +31,20 @@ export interface CodeDeployDB extends DBSchema {
     value: RunHistory;
     indexes: { taskId: string; startedAt: number };
   };
+  workflows: {
+    key: string;
+    value: Workflow;
+    indexes: { projectId: string };
+  };
+  workflowRunHistory: {
+    key: string;
+    value: WorkflowRunHistory;
+    indexes: { workflowId: string; startedAt: number };
+  };
 }
 
 export const DB_NAME = "codedeploy";
-export const DB_VERSION = 1;
+export const DB_VERSION = 2;
 
 let dbPromise: Promise<IDBPDatabase<CodeDeployDB>> | null = null;
 
@@ -65,6 +77,15 @@ export function getDB(): Promise<IDBPDatabase<CodeDeployDB>> {
         if (!db.objectStoreNames.contains("runHistory")) {
           const store = db.createObjectStore("runHistory", { keyPath: "runId" });
           store.createIndex("taskId", "taskId");
+          store.createIndex("startedAt", "startedAt");
+        }
+        if (!db.objectStoreNames.contains("workflows")) {
+          const store = db.createObjectStore("workflows", { keyPath: "id" });
+          store.createIndex("projectId", "projectId");
+        }
+        if (!db.objectStoreNames.contains("workflowRunHistory")) {
+          const store = db.createObjectStore("workflowRunHistory", { keyPath: "runId" });
+          store.createIndex("workflowId", "workflowId");
           store.createIndex("startedAt", "startedAt");
         }
       },

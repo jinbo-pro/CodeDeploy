@@ -71,6 +71,28 @@ export interface DeployResult {
     "artifactName"?: string;
 }
 
+/**
+ * HealthCheckSpec 描述健康检查命令与重试策略。
+ */
+export interface HealthCheckSpec {
+    "command": string;
+
+    /**
+     * 单次命令超时（ms），默认 60000
+     */
+    "timeout"?: number;
+
+    /**
+     * 最大尝试次数，默认 1
+     */
+    "attempts"?: number;
+
+    /**
+     * 重试间隔（ms），默认 2000
+     */
+    "interval"?: number;
+}
+
 export interface HookPlan {
     "stages": { [_ in string]?: HookSpec[] | null } | null;
 }
@@ -111,4 +133,171 @@ export interface SSHTarget {
     "privateKey"?: string;
     "passphrase"?: string;
     "rootPassword"?: string;
+}
+
+/**
+ * WorkflowDeployTarget 描述一台目标服务器及其独立的远端路径（顺序即滚动重启顺序）。
+ */
+export interface WorkflowDeployTarget {
+    "serverId": string;
+
+    /**
+     * 该服务器上的远端路径（Java 为 jar 完整路径；前端为部署目录）
+     */
+    "remotePath": string;
+}
+
+/**
+ * WorkflowNodeResult 是单个节点的执行结果。
+ */
+export interface WorkflowNodeResult {
+    "stageId": string;
+    "stageName"?: string;
+    "nodeId": string;
+    "nodeName": string;
+    "nodeType": string;
+
+    /**
+     * success | warning | failed | skipped | canceled
+     */
+    "status": string;
+    "summary"?: string;
+    "error"?: string;
+    "startedAt"?: number;
+    "endedAt"?: number;
+    "durationMs"?: number;
+    "targets"?: WorkflowTargetResult[] | null;
+    "backupPath"?: string;
+    "backupSize"?: number;
+    "backupVersion"?: string;
+}
+
+/**
+ * WorkflowNodeSpec 描述一个工作流节点。
+ */
+export interface WorkflowNodeSpec {
+    "id": string;
+
+    /**
+     * build | deploy | command | notify
+     */
+    "type": string;
+    "name": string;
+    "enabled"?: boolean | null;
+
+    /**
+     * success（默认）| failure | always
+     */
+    "runOn"?: string;
+
+    /**
+     * build / command
+     */
+    "command"?: string;
+    "cwd"?: string;
+    "env"?: { [_ in string]?: string } | null;
+
+    /**
+     * deploy
+     * java | frontend
+     */
+    "artifactType"?: string;
+    "artifactPath"?: string;
+    "servers"?: WorkflowDeployTarget[] | null;
+    "autoCreateDir"?: boolean;
+
+    /**
+     * none | local | remote
+     */
+    "backupMode"?: string;
+    "skipRestart"?: boolean;
+    "restartCommand"?: string;
+    "elevateToRoot"?: boolean;
+
+    /**
+     * rolling_strict | rolling_any | batch
+     */
+    "restartStrategy"?: string;
+    "healthCheck"?: HealthCheckSpec | null;
+    "autoRollback"?: boolean;
+    "zipName"?: string;
+    "autoExtract"?: boolean;
+    "stripComponents"?: number;
+
+    /**
+     * command / notify
+     * local | remote
+     */
+    "target"?: string;
+    "timeoutMs"?: number;
+    "title"?: string;
+    "message"?: string;
+}
+
+/**
+ * WorkflowRequest 是前端组装后传给工作流引擎的完整请求。
+ */
+export interface WorkflowRequest {
+    "runId": string;
+    "workflowId": string;
+    "workflowName": string;
+    "projectPath": string;
+    "failFast": boolean;
+    "concurrency": number;
+    "servers": WorkflowServer[] | null;
+    "backupDir": string;
+    "backupVersion"?: string;
+    "stages": WorkflowStageSpec[] | null;
+}
+
+/**
+ * WorkflowResult 是 RunWorkflow 的最终返回值。
+ */
+export interface WorkflowResult {
+    "runId": string;
+    "workflowId": string;
+
+    /**
+     * success | failed | canceled
+     */
+    "status": string;
+    "startedAt": number;
+    "endedAt": number;
+    "durationMs": number;
+    "error"?: string;
+    "backupVersion"?: string;
+    "nodes": WorkflowNodeResult[] | null;
+}
+
+/**
+ * WorkflowServer 是工作流运行所需的服务器凭据（按 ID 引用）。
+ */
+export interface WorkflowServer {
+    "id": string;
+    "target": SSHTarget;
+}
+
+/**
+ * WorkflowStageSpec 是一个阶段及其节点（阶段内节点并行执行）。
+ */
+export interface WorkflowStageSpec {
+    "id": string;
+    "name": string;
+    "nodes": WorkflowNodeSpec[] | null;
+}
+
+/**
+ * WorkflowTargetResult 记录部署节点中单台服务器的执行结果。
+ */
+export interface WorkflowTargetResult {
+    "serverId": string;
+    "serverHost"?: string;
+    "remotePath"?: string;
+    "uploaded": boolean;
+    "restarted": boolean;
+    "restartError"?: string;
+    "healthChecked": boolean;
+    "healthy": boolean;
+    "healthOutput"?: string;
+    "rolledBack"?: boolean;
 }

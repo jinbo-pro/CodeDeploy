@@ -1,6 +1,14 @@
 import { Events } from "@wailsio/runtime";
 import { useRuntimeStore } from "../stores/runtimeStore";
-import type { DeployEventLog, DeployEventProgress, DeployEventStatus } from "../types";
+import type {
+  DeployEventLog,
+  DeployEventProgress,
+  DeployEventStatus,
+  WorkflowEventLog,
+  WorkflowEventNode,
+  WorkflowEventProgress,
+  WorkflowEventStatus,
+} from "../types";
 
 let registered = false;
 
@@ -19,5 +27,17 @@ export function registerDeployEvents(): void {
   });
   Events.On("deploy:progress", (event) => {
     useRuntimeStore.getState().handleProgress(event.data as DeployEventProgress);
+  });
+  Events.On("workflow:log", (event) => {
+    useRuntimeStore.getState().handleWorkflowLog(event.data as WorkflowEventLog);
+  });
+  Events.On("workflow:node", (event) => {
+    useRuntimeStore.getState().handleWorkflowNode(event.data as WorkflowEventNode);
+  });
+  Events.On("workflow:status", (event) => {
+    useRuntimeStore.getState().handleWorkflowStatus(event.data as WorkflowEventStatus);
+  });
+  Events.On("workflow:progress", (event) => {
+    useRuntimeStore.getState().handleWorkflowProgress(event.data as WorkflowEventProgress);
   });
 }

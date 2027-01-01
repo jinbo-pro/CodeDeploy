@@ -6,12 +6,14 @@ import * as NotifyService from "./notifyservice.js";
 import * as ServerService from "./serverservice.js";
 import * as SystemService from "./systemservice.js";
 import * as UpdateService from "./updateservice.js";
+import * as WorkflowService from "./workflowservice.js";
 export {
     DeployService,
     NotifyService,
     ServerService,
     SystemService,
-    UpdateService
+    UpdateService,
+    WorkflowService
 };
 
 export type {

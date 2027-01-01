@@ -234,6 +234,19 @@ func (s *DeployService) CancelDeploy(runID string) error {
 	return s.Engine.CancelDeploy(runID)
 }
 
+// WorkflowService 暴露工作流的执行与取消。
+type WorkflowService struct {
+	Engine *deploy.Engine
+}
+
+func (s *WorkflowService) RunWorkflow(req deploy.WorkflowRequest) (deploy.WorkflowResult, error) {
+	return s.Engine.RunWorkflow(req)
+}
+
+func (s *WorkflowService) CancelWorkflow(runID string) error {
+	return s.Engine.CancelWorkflow(runID)
+}
+
 // NotifyService 发送系统通知（Windows / macOS）。
 type NotifyService struct{}
 

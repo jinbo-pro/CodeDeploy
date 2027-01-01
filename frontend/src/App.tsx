@@ -11,6 +11,7 @@ import DeployPage from "./pages/DeployPage";
 import HooksPage from "./pages/HooksPage";
 import ServersPage from "./pages/ServersPage";
 import SettingsPage from "./pages/SettingsPage";
+import WorkflowsPage from "./pages/WorkflowsPage";
 import * as bridge from "./services/bridge";
 import { registerDeployEvents } from "./services/events";
 import { useDataStore } from "./stores/dataStore";
@@ -19,6 +20,8 @@ import { useRuntimeStore } from "./stores/runtimeStore";
 function PageContent() {
   const page = useRuntimeStore((s) => s.page);
   switch (page) {
+    case "workflows":
+      return <WorkflowsPage />;
     case "servers":
       return <ServersPage />;
     case "hooks":

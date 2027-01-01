@@ -3,10 +3,13 @@ import { useRuntimeStore } from "../stores/runtimeStore";
 
 export default function StatusBar() {
   const runs = useRuntimeStore((s) => s.runs);
+  const workflowRuns = useRuntimeStore((s) => s.workflowRuns);
   const lastStatusText = useRuntimeStore((s) => s.lastStatusText);
   const setPage = useRuntimeStore((s) => s.setPage);
 
-  const running = Object.values(runs).filter((r) => r.status === "running" || r.status === "pending").length;
+  const running =
+    Object.values(runs).filter((r) => r.status === "running" || r.status === "pending").length +
+    Object.values(workflowRuns).filter((r) => r.status === "running" || r.status === "pending").length;
 
   return (
     <button

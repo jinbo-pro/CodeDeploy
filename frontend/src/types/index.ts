@@ -101,6 +101,220 @@ export interface LogLine {
   step: string;
   stream: "stdout" | "stderr" | "system";
   text: string;
+  nodeId?: string;
+  nodeName?: string;
+}
+
+export type WorkflowNodeType = "build" | "deploy" | "command" | "notify";
+export type RestartStrategy = "rolling_strict" | "rolling_any" | "batch";
+export type WorkflowRunCondition = "success" | "failure" | "always";
+export type WorkflowNodeStatus =
+  | "pending"
+  | "running"
+  | "success"
+  | "warning"
+  | "failed"
+  | "skipped"
+  | "canceled";
+
+export interface WorkflowHealthCheck {
+  command: string;
+  timeoutMs?: number;
+  attempts?: number;
+  intervalMs?: number;
+}
+
+export interface WorkflowDeployTarget {
+  serverId: string;
+  remotePath: string;
+}
+
+export interface WorkflowNodeBase {
+  id: string;
+  type: WorkflowNodeType;
+  name: string;
+  enabled?: boolean;
+}
+
+export interface WorkflowBuildNode extends WorkflowNodeBase {
+  type: "build";
+  command: string;
+  cwd?: string;
+  env?: Record<string, string>;
+}
+
+export interface WorkflowDeployNode extends WorkflowNodeBase {
+  type: "deploy";
+  artifactType: "java" | "frontend";
+  artifactPath: string;
+  servers: WorkflowDeployTarget[];
+  autoCreateDir: boolean;
+  backup: BackupMode;
+  skipRestart: boolean;
+  restartCommand: string;
+  elevateToRoot: boolean;
+  restartStrategy: RestartStrategy;
+  healthCheck?: WorkflowHealthCheck;
+  autoRollback?: boolean;
+  zipName?: string;
+  autoExtract?: boolean;
+  stripComponents?: number;
+}
+
+export interface WorkflowCommandNode extends WorkflowNodeBase {
+  type: "command";
+  command: string;
+  target: "local" | "remote";
+  servers: string[];
+  cwd?: string;
+  timeoutMs?: number;
+  runOn?: WorkflowRunCondition;
+}
+
+export interface WorkflowNotifyNode extends WorkflowNodeBase {
+  type: "notify";
+  title?: string;
+  message?: string;
+  runOn?: WorkflowRunCondition;
+}
+
+export type WorkflowNode =
+  | WorkflowBuildNode
+  | WorkflowDeployNode
+  | WorkflowCommandNode
+  | WorkflowNotifyNode;
+
+export interface WorkflowStage {
+  id: string;
+  name: string;
+  nodes: WorkflowNode[];
+}
+
+export interface WorkflowRuntime {
+  backupVersion?: number;
+  lastRun?: { status: string; startedAt: number; endedAt: number };
+}
+
+export interface Workflow {
+  id: string;
+  projectId: string;
+  name: string;
+  description?: string;
+  sort?: number;
+  stages: WorkflowStage[];
+  concurrency: number;
+  failFast: boolean;
+  runtime?: WorkflowRuntime;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface WorkflowTargetResult {
+  serverId: string;
+  serverHost?: string;
+  remotePath?: string;
+  uploaded?: boolean;
+  restarted?: boolean;
+  restartError?: string;
+  healthChecked?: boolean;
+  healthy?: boolean;
+  healthOutput?: string;
+  rolledBack?: boolean;
+}
+
+export interface WorkflowNodeState {
+  nodeId: string;
+  stageId: string;
+  stageName?: string;
+  nodeName: string;
+  nodeType: WorkflowNodeType;
+  status: WorkflowNodeStatus;
+  summary?: string;
+  error?: string;
+  startedAt?: number;
+  endedAt?: number;
+  durationMs?: number;
+  progress?: number;
+  targets?: WorkflowTargetResult[];
+}
+
+export interface WorkflowRunState {
+  runId: string;
+  workflowId: string;
+  workflowName: string;
+  projectId: string;
+  projectName: string;
+  status: RunStatus;
+  stages: WorkflowStage[];
+  nodeStates: Record<string, WorkflowNodeState>;
+  logs: LogLine[];
+  logsTruncated?: boolean;
+  startedAt?: number;
+  endedAt?: number;
+  error?: string;
+}
+
+export interface WorkflowRunHistory {
+  runId: string;
+  workflowId: string;
+  workflowName: string;
+  projectId: string;
+  projectName: string;
+  status: "success" | "failed" | "canceled";
+  startedAt: number;
+  endedAt: number;
+  durationMs: number;
+  error?: string;
+  nodes: WorkflowNodeState[];
+  logs: LogLine[];
+}
+
+export interface WorkflowEventStatus {
+  runId: string;
+  workflowId: string;
+  status: "running" | "success" | "failed" | "canceled";
+  step?: string;
+  startedAt: number;
+  endedAt?: number;
+  durationMs?: number;
+  error?: string;
+}
+
+export interface WorkflowEventNode {
+  runId: string;
+  workflowId: string;
+  stageId: string;
+  stageName?: string;
+  nodeId: string;
+  nodeName: string;
+  nodeType: string;
+  status: WorkflowNodeStatus;
+  summary?: string;
+  error?: string;
+  startedAt?: number;
+  endedAt?: number;
+  durationMs?: number;
+}
+
+export interface WorkflowEventLog {
+  runId: string;
+  workflowId: string;
+  stageId?: string;
+  nodeId?: string;
+  nodeName?: string;
+  ts: number;
+  level: string;
+  stream: string;
+  text: string;
+}
+
+export interface WorkflowEventProgress {
+  runId: string;
+  nodeId: string;
+  serverId: string;
+  transferred: number;
+  total: number;
+  percent: number;
 }
 
 export interface RunHistory {
@@ -148,7 +362,7 @@ export interface AppPaths {
 
 export type RunStatus = "pending" | "running" | "success" | "failed" | "canceled";
 export type RunMode = "single" | "serial" | "parallel";
-export type AppPage = "deploy" | "servers" | "hooks" | "console" | "settings";
+export type AppPage = "deploy" | "workflows" | "servers" | "hooks" | "console" | "settings";
 
 export interface RunState {
   runId: string;
@@ -185,6 +399,7 @@ export interface ImportSummary {
   servers: { added: number; updated: number };
   hookProfiles: { added: number; updated: number };
   tasks: { added: number; updated: number };
+  workflows: { added: number; updated: number };
   settings: boolean;
 }
 

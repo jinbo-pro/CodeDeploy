@@ -10,8 +10,14 @@ import type {
   HookProfile,
   ImportSummary,
   Project,
+  RestartStrategy,
   Server,
   Settings,
+  Workflow,
+  WorkflowDeployTarget,
+  WorkflowNode,
+  WorkflowRunCondition,
+  WorkflowStage,
 } from "../types";
 
 export const EXPORT_APP = "CodeDeploy";
@@ -26,6 +32,7 @@ export interface ExportPayload {
     tasks?: DeployTask[];
     servers?: Server[];
     hookProfiles?: HookProfile[];
+    workflows?: Workflow[];
     settings?: Settings;
   };
 }
@@ -270,6 +277,7 @@ export async function buildExportPayload(includeServers: boolean): Promise<strin
     projects: state.projects,
     tasks: state.tasks,
     hookProfiles: state.hookProfiles,
+    workflows: state.workflows,
     settings: state.settings,
   };
   if (includeServers) {
@@ -423,6 +431,157 @@ function normalizeTask(raw: Record<string, unknown>): DeployTask {
   };
 }
 
+function normalizeWorkflowNode(raw: Record<string, unknown>): WorkflowNode {
+  const type = raw.type === "deploy" || raw.type === "command" || raw.type === "notify" ? raw.type : "build";
+  const base = {
+    id: typeof raw.id === "string" && raw.id ? raw.id : newId(),
+    name: String(raw.name ?? ""),
+    enabled: raw.enabled === undefined || raw.enabled === null ? true : Boolean(raw.enabled),
+  };
+  if (type === "build") {
+    let env: Record<string, string> | undefined;
+    if (raw.env && typeof raw.env === "object" && !Array.isArray(raw.env)) {
+      const entries = Object.entries(raw.env as Record<string, unknown>)
+        .filter(([, v]) => v !== undefined && v !== null && String(v) !== "")
+        .map(([k, v]) => [k, String(v)] as [string, string]);
+      if (entries.length > 0) env = Object.fromEntries(entries);
+    }
+    return {
+      ...base,
+      type: "build",
+      command: String(raw.command ?? ""),
+      cwd: raw.cwd ? String(raw.cwd) : undefined,
+      env,
+    };
+  }
+  if (type === "deploy") {
+    const serversRaw = Array.isArray(raw.servers) ? raw.servers : [];
+    const servers: WorkflowDeployTarget[] = [];
+    for (const item of serversRaw) {
+      if (typeof item === "string") {
+        servers.push({ serverId: item, remotePath: String(raw.remotePath ?? "") });
+      } else if (item && typeof item === "object") {
+        const rec = item as Record<string, unknown>;
+        servers.push({ serverId: String(rec.serverId ?? ""), remotePath: String(rec.remotePath ?? "") });
+      }
+    }
+    const backup: BackupMode = raw.backup === "local" || raw.backup === "remote" ? raw.backup : "none";
+    const strategy: RestartStrategy =
+      raw.restartStrategy === "rolling_any" || raw.restartStrategy === "batch"
+        ? raw.restartStrategy
+        : "rolling_strict";
+    const hcRaw = raw.healthCheck as Record<string, unknown> | undefined;
+    const healthCheck =
+      hcRaw && typeof hcRaw === "object"
+        ? {
+            command: String(hcRaw.command ?? ""),
+            timeoutMs: Number(hcRaw.timeoutMs) || undefined,
+            attempts: Number(hcRaw.attempts) || undefined,
+            intervalMs: Number(hcRaw.intervalMs) || undefined,
+          }
+        : undefined;
+    return {
+      ...base,
+      type: "deploy",
+      artifactType: raw.artifactType === "frontend" ? "frontend" : "java",
+      artifactPath: String(raw.artifactPath ?? ""),
+      servers,
+      autoCreateDir: Boolean(raw.autoCreateDir),
+      backup,
+      skipRestart: Boolean(raw.skipRestart),
+      restartCommand: String(raw.restartCommand ?? "./restart.sh"),
+      elevateToRoot: Boolean(raw.elevateToRoot),
+      restartStrategy: strategy,
+      healthCheck,
+      autoRollback: Boolean(raw.autoRollback),
+      zipName: raw.zipName ? String(raw.zipName) : undefined,
+      autoExtract: raw.autoExtract === undefined ? undefined : Boolean(raw.autoExtract),
+      stripComponents: Number.isFinite(Number(raw.stripComponents)) ? Number(raw.stripComponents) : undefined,
+    };
+  }
+  const runOn: WorkflowRunCondition | undefined =
+    raw.runOn === "failure" || raw.runOn === "always" || raw.runOn === "success"
+      ? raw.runOn
+      : undefined;
+  if (type === "command") {
+    return {
+      ...base,
+      type: "command",
+      command: String(raw.command ?? ""),
+      target: raw.target === "remote" ? "remote" : "local",
+      servers: Array.isArray(raw.servers)
+        ? raw.servers.map((s) => (typeof s === "string" ? s : String((s as Record<string, unknown>)?.serverId ?? "")))
+        : [],
+      cwd: raw.cwd ? String(raw.cwd) : undefined,
+      timeoutMs: Number(raw.timeoutMs) || undefined,
+      runOn,
+    };
+  }
+  return {
+    ...base,
+    type: "notify",
+    title: raw.title ? String(raw.title) : undefined,
+    message: raw.message ? String(raw.message) : undefined,
+    runOn,
+  };
+}
+
+function normalizeWorkflow(raw: Record<string, unknown>): Workflow {
+  const now = nowTs();
+  const stagesRaw = Array.isArray(raw.stages) ? raw.stages : [];
+  const stages: WorkflowStage[] = stagesRaw
+    .filter((s): s is Record<string, unknown> => Boolean(s) && typeof s === "object")
+    .map((stage) => ({
+      id: typeof stage.id === "string" && stage.id ? stage.id : newId(),
+      name: String(stage.name ?? "阶段"),
+      nodes: (Array.isArray(stage.nodes) ? stage.nodes : [])
+        .filter((n): n is Record<string, unknown> => Boolean(n) && typeof n === "object")
+        .map((n) => normalizeWorkflowNode(n)),
+    }));
+  const runtimeRaw = raw.runtime as Record<string, unknown> | undefined;
+  const runtime =
+    runtimeRaw && typeof runtimeRaw === "object"
+      ? {
+          backupVersion: Number(runtimeRaw.backupVersion) || undefined,
+          lastRun:
+            runtimeRaw.lastRun && typeof runtimeRaw.lastRun === "object"
+              ? {
+                  status: String((runtimeRaw.lastRun as Record<string, unknown>).status ?? ""),
+                  startedAt: Number((runtimeRaw.lastRun as Record<string, unknown>).startedAt) || 0,
+                  endedAt: Number((runtimeRaw.lastRun as Record<string, unknown>).endedAt) || 0,
+                }
+              : undefined,
+        }
+      : undefined;
+  return {
+    id: typeof raw.id === "string" && raw.id ? raw.id : newId(),
+    projectId: String(raw.projectId ?? ""),
+    name: String(raw.name ?? "未命名工作流"),
+    description: raw.description ? String(raw.description) : undefined,
+    sort: raw.sort === undefined || raw.sort === null || raw.sort === "" ? undefined : Number(raw.sort),
+    stages,
+    concurrency: Math.min(20, Math.max(1, Number(raw.concurrency) || 3)),
+    failFast: raw.failFast === undefined ? true : Boolean(raw.failFast),
+    runtime,
+    createdAt: Number(raw.createdAt) || now,
+    updatedAt: Number(raw.updatedAt) || now,
+  };
+}
+
+function workflowHashFields(workflow: Workflow) {
+  return {
+    projectId: workflow.projectId,
+    name: workflow.name,
+    description: workflow.description ?? "",
+    concurrency: workflow.concurrency,
+    failFast: workflow.failFast,
+    stages: workflow.stages.map((stage) => ({
+      name: stage.name,
+      nodes: stage.nodes.map((node) => ({ ...node, id: "" })),
+    })),
+  };
+}
+
 function projectHashFields(project: Project) {
   return { name: project.name, path: project.path, description: project.description ?? "" };
 }
@@ -525,6 +684,7 @@ export function previewImportPayload(payload: ExportPayload) {
     tasks: Array.isArray(data.tasks) ? data.tasks.length : 0,
     servers: Array.isArray(data.servers) ? data.servers.length : 0,
     hookProfiles: Array.isArray(data.hookProfiles) ? data.hookProfiles.length : 0,
+    workflows: Array.isArray(data.workflows) ? data.workflows.length : 0,
     hasSettings: Boolean(data.settings && typeof data.settings === "object"),
   };
 }
@@ -539,6 +699,7 @@ export async function importPayload(payload: ExportPayload): Promise<ImportSumma
     servers: { added: 0, updated: 0 },
     hookProfiles: { added: 0, updated: 0 },
     tasks: { added: 0, updated: 0 },
+    workflows: { added: 0, updated: 0 },
     settings: false,
   };
 
@@ -682,7 +843,52 @@ export async function importPayload(payload: ExportPayload): Promise<ImportSumma
     }
   }
 
-  // 5. 设置
+  // 5. 工作流：重映射引用后按哈希去重
+  const existingWorkflows = [...state.workflows];
+  const workflowHashes = new Map<string, Workflow>();
+  for (const w of existingWorkflows) workflowHashes.set(await hashConfig(workflowHashFields(w)), w);
+  const usedWorkflowIds = new Set(existingWorkflows.map((w) => w.id));
+  for (const raw of (Array.isArray(data.workflows) ? data.workflows : []) as unknown[]) {
+    if (!raw || typeof raw !== "object") continue;
+    const imported = normalizeWorkflow(raw as Record<string, unknown>);
+    imported.projectId = projectIdMap.get(imported.projectId) || imported.projectId;
+    for (const stage of imported.stages) {
+      for (const node of stage.nodes) {
+        if (node.type === "deploy") {
+          node.servers = node.servers.map((tgt) => ({
+            ...tgt,
+            serverId: serverIdMap.get(tgt.serverId) || tgt.serverId,
+          }));
+        } else if (node.type === "command") {
+          node.servers = node.servers.map((id) => serverIdMap.get(id) || id);
+        }
+      }
+    }
+    const hash = await hashConfig(workflowHashFields(imported));
+    const existing = workflowHashes.get(hash);
+    if (existing) {
+      const updated: Workflow = {
+        ...imported,
+        id: existing.id,
+        createdAt: existing.createdAt,
+        updatedAt: now,
+        runtime: existing.runtime,
+      };
+      existingWorkflows[existingWorkflows.findIndex((w) => w.id === existing.id)] = updated;
+      await useDataStore.getState().saveWorkflow(updated);
+      summary.workflows.updated += 1;
+    } else {
+      const id = usedWorkflowIds.has(imported.id) ? newId() : imported.id;
+      usedWorkflowIds.add(id);
+      const record: Workflow = { ...imported, id, updatedAt: now };
+      existingWorkflows.push(record);
+      workflowHashes.set(hash, record);
+      await useDataStore.getState().saveWorkflow(record);
+      summary.workflows.added += 1;
+    }
+  }
+
+  // 6. 设置
   if (data.settings && typeof data.settings === "object") {
     await repo.putSettings(repo.normalizeSettings(data.settings as Partial<Settings>));
     summary.settings = true;

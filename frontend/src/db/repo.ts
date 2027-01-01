@@ -7,6 +7,8 @@ import type {
   Server,
   Settings,
   DeployTask,
+  Workflow,
+  WorkflowRunHistory,
 } from "../types";
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -68,6 +70,16 @@ export async function listRunHistory(): Promise<RunHistory[]> {
   return db.getAll("runHistory");
 }
 
+export async function listWorkflows(): Promise<Workflow[]> {
+  const db = await getDB();
+  return db.getAll("workflows");
+}
+
+export async function listWorkflowRunHistory(): Promise<WorkflowRunHistory[]> {
+  const db = await getDB();
+  return db.getAll("workflowRunHistory");
+}
+
 export async function putProject(project: Project): Promise<void> {
   const db = await getDB();
   await db.put("projects", project);
@@ -103,13 +115,27 @@ export async function putRunHistory(record: RunHistory): Promise<void> {
   await db.put("runHistory", record);
 }
 
+export async function putWorkflow(workflow: Workflow): Promise<void> {
+  const db = await getDB();
+  await db.put("workflows", workflow);
+}
+
+export async function putWorkflowRunHistory(record: WorkflowRunHistory): Promise<void> {
+  const db = await getDB();
+  await db.put("workflowRunHistory", record);
+}
+
 export async function removeProject(id: string): Promise<void> {
   const db = await getDB();
-  const tx = db.transaction(["projects", "tasks"], "readwrite");
+  const tx = db.transaction(["projects", "tasks", "workflows"], "readwrite");
   await tx.objectStore("projects").delete(id);
   const tasks = await tx.objectStore("tasks").index("projectId").getAll(id);
   for (const task of tasks) {
     await tx.objectStore("tasks").delete(task.id);
+  }
+  const workflows = await tx.objectStore("workflows").index("projectId").getAll(id);
+  for (const workflow of workflows) {
+    await tx.objectStore("workflows").delete(workflow.id);
   }
   await tx.done;
 }
@@ -117,6 +143,11 @@ export async function removeProject(id: string): Promise<void> {
 export async function removeTask(id: string): Promise<void> {
   const db = await getDB();
   await db.delete("tasks", id);
+}
+
+export async function removeWorkflow(id: string): Promise<void> {
+  const db = await getDB();
+  await db.delete("workflows", id);
 }
 
 export async function removeServer(id: string): Promise<void> {
@@ -152,10 +183,30 @@ export async function clearRunHistory(): Promise<void> {
   await db.clear("runHistory");
 }
 
+export async function removeWorkflowRunHistory(runId: string): Promise<void> {
+  const db = await getDB();
+  await db.delete("workflowRunHistory", runId);
+}
+
+export async function clearWorkflowRunHistory(): Promise<void> {
+  const db = await getDB();
+  await db.clear("workflowRunHistory");
+}
+
 export async function clearAllData(): Promise<void> {
   const db = await getDB();
   const tx = db.transaction(
-    ["projects", "tasks", "servers", "hookProfiles", "settings", "backupRecords", "runHistory"],
+    [
+      "projects",
+      "tasks",
+      "servers",
+      "hookProfiles",
+      "settings",
+      "backupRecords",
+      "runHistory",
+      "workflows",
+      "workflowRunHistory",
+    ],
     "readwrite",
   );
   await Promise.all([
@@ -166,6 +217,8 @@ export async function clearAllData(): Promise<void> {
     tx.objectStore("settings").clear(),
     tx.objectStore("backupRecords").clear(),
     tx.objectStore("runHistory").clear(),
+    tx.objectStore("workflows").clear(),
+    tx.objectStore("workflowRunHistory").clear(),
   ]);
   await tx.done;
 }

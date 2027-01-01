@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   CircleCheck,
+  CircleSlash,
   CircleStop,
   CircleX,
   Clock,
@@ -13,10 +14,12 @@ import {
   RotateCcw,
   Search,
   Trash2,
+  TriangleAlert,
 } from "lucide-react";
 import { Clipboard } from "@wailsio/runtime";
 import { toast } from "sonner";
 import TerminalView from "../components/TerminalView";
+import WorkflowRunPanel from "../components/WorkflowRunPanel";
 import { Badge, type BadgeProps } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { confirm } from "../components/ui/confirm";
@@ -37,10 +40,12 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs"
 import { Tip } from "../components/ui/tooltip";
 import * as bridge from "../services/bridge";
 import { cancelAllRuns, cancelRun, startSingleRun } from "../services/deploy";
+import { cancelAllWorkflowRuns, startWorkflowRun } from "../services/workflow";
 import { formatDuration, formatTime, modeLabel, statusLabel, stepLabel } from "../services/format";
+import { workflowNodeTypeLabel } from "../constants/workflow";
 import { useDataStore } from "../stores/dataStore";
-import { isTaskRunning, useRuntimeStore } from "../stores/runtimeStore";
-import type { LogLine, RunHistory, RunState } from "../types";
+import { isTaskRunning, isWorkflowRunning, useRuntimeStore } from "../stores/runtimeStore";
+import type { LogLine, RunHistory, RunState, WorkflowRunHistory } from "../types";
 import { cn } from "../lib/utils";
 
 const PAGE_SIZE = 12;
@@ -68,6 +73,10 @@ function StatusIcon({ status }: { status: string }) {
       return <CircleX className="size-4 shrink-0 text-destructive" />;
     case "canceled":
       return <CircleStop className="size-4 shrink-0 text-amber-600" />;
+    case "warning":
+      return <TriangleAlert className="size-4 shrink-0 text-amber-600" />;
+    case "skipped":
+      return <CircleSlash className="size-4 shrink-0 text-muted-foreground" />;
     case "running":
       return <Loader2 className="size-4 shrink-0 animate-spin text-primary" />;
     default:
@@ -85,6 +94,10 @@ function logsToText(logs: LogLine[], prefix?: (line: LogLine) => string): string
     .join("\n");
 }
 
+type HistoryRow =
+  | { kind: "deploy"; startedAt: number; record: RunHistory }
+  | { kind: "workflow"; startedAt: number; record: WorkflowRunHistory };
+
 export default function ConsolePage() {
   const runs = useRuntimeStore((s) => s.runs);
   const runOrder = useRuntimeStore((s) => s.runOrder);
@@ -92,22 +105,31 @@ export default function ConsolePage() {
   const batchOrder = useRuntimeStore((s) => s.batchOrder);
   const activeBatchId = useRuntimeStore((s) => s.activeBatchId);
   const activeRunId = useRuntimeStore((s) => s.activeRunId);
+  const workflowRuns = useRuntimeStore((s) => s.workflowRuns);
+  const workflowRunOrder = useRuntimeStore((s) => s.workflowRunOrder);
+  const activeWorkflowRunId = useRuntimeStore((s) => s.activeWorkflowRunId);
   const consoleView = useRuntimeStore((s) => s.consoleView);
   const setActiveRun = useRuntimeStore((s) => s.setActiveRun);
   const setActiveBatch = useRuntimeStore((s) => s.setActiveBatch);
+  const setActiveWorkflowRun = useRuntimeStore((s) => s.setActiveWorkflowRun);
   const setConsoleView = useRuntimeStore((s) => s.setConsoleView);
   const clearRuns = useRuntimeStore((s) => s.clearRuns);
 
   const runHistory = useDataStore((s) => s.runHistory);
   const deleteRunHistory = useDataStore((s) => s.deleteRunHistory);
   const clearRunHistory = useDataStore((s) => s.clearRunHistory);
+  const workflowRunHistory = useDataStore((s) => s.workflowRunHistory);
+  const deleteWorkflowRunHistory = useDataStore((s) => s.deleteWorkflowRunHistory);
+  const clearWorkflowRunHistory = useDataStore((s) => s.clearWorkflowRunHistory);
 
   const [tab, setTab] = useState("current");
   const [autoScroll, setAutoScroll] = useState(true);
   const [search, setSearch] = useState("");
   const [historySearch, setHistorySearch] = useState("");
+  const [historyKind, setHistoryKind] = useState<"all" | "deploy" | "workflow">("all");
   const [historyPage, setHistoryPage] = useState(1);
   const [viewingHistory, setViewingHistory] = useState<RunHistory | null>(null);
+  const [viewingWorkflowHistory, setViewingWorkflowHistory] = useState<WorkflowRunHistory | null>(null);
 
   const orderedRuns = useMemo(
     () => runOrder.map((id) => runs[id]).filter((r): r is RunState => Boolean(r)),
@@ -116,20 +138,26 @@ export default function ConsolePage() {
 
   const activeBatch = activeBatchId ? batches[activeBatchId] : null;
   const activeRun = activeRunId ? runs[activeRunId] : null;
+  const activeWorkflowRun = activeWorkflowRunId ? workflowRuns[activeWorkflowRunId] : null;
   const activeBatchRuns = useMemo(() => {
     if (!activeBatch) return [];
     return (activeBatch.runIds || []).map((id) => runs[id]).filter((r): r is RunState => Boolean(r));
   }, [activeBatch, runs]);
 
   useEffect(() => {
-    if (!activeBatchId && orderedRuns.length > 0) {
+    if (!activeBatchId && !activeWorkflowRunId && orderedRuns.length > 0) {
       const last = orderedRuns[orderedRuns.length - 1];
       setActiveBatch(last.batchId);
       setActiveRun(last.runId);
     }
-  }, [activeBatchId, orderedRuns, setActiveBatch, setActiveRun]);
+  }, [activeBatchId, activeWorkflowRunId, orderedRuns, setActiveBatch, setActiveRun]);
 
-  const runningCount = orderedRuns.filter((r) => r.status === "running" || r.status === "pending").length;
+  const deployRunningCount = orderedRuns.filter((r) => r.status === "running" || r.status === "pending").length;
+  const workflowRunningCount = workflowRunOrder.filter((id) => {
+    const run = workflowRuns[id];
+    return run && (run.status === "running" || run.status === "pending");
+  }).length;
+  const runningCount = deployRunningCount + workflowRunningCount;
 
   const currentLogs = useMemo(() => {
     if (consoleView === "merged" && activeBatch) {
@@ -215,6 +243,7 @@ export default function ConsolePage() {
     if (runningCount === 0) return;
     try {
       await cancelAllRuns();
+      await cancelAllWorkflowRuns();
       toast.info("已发送取消指令");
     } catch (error) {
       toast.error(`取消失败：${bridge.errorMessage(error)}`);
@@ -258,39 +287,111 @@ export default function ConsolePage() {
     });
   };
 
+  const handleRerunWorkflow = (workflowId: string, workflowName: string) => {
+    const workflow = useDataStore.getState().workflows.find((w) => w.id === workflowId);
+    if (!workflow) {
+      toast.error(`工作流「${workflowName}」不存在，可能已被删除`);
+      return;
+    }
+    if (isWorkflowRunning(workflowId)) {
+      toast.info(`工作流「${workflowName}」正在运行中，请等待结束`);
+      return;
+    }
+    startWorkflowRun(workflowId).catch((error) => {
+      toast.error(`启动失败：${bridge.errorMessage(error)}`);
+    });
+  };
+
+  const handleDeleteWorkflowHistory = (record: WorkflowRunHistory) => {
+    confirm({
+      title: "删除历史记录",
+      content: `确定删除工作流「${record.workflowName}」在 ${formatTime(record.startedAt)} 的运行记录及日志吗？`,
+      okText: "删除",
+      danger: true,
+      onOk: async () => {
+        await deleteWorkflowRunHistory(record.runId);
+        toast.success("历史记录已删除");
+      },
+    });
+  };
+
   const handleClearHistory = () => {
-    if (runHistory.length === 0) return;
+    const total = runHistory.length + workflowRunHistory.length;
+    if (total === 0) return;
     confirm({
       title: "清空历史记录",
-      content: `确定清空全部 ${runHistory.length} 条部署历史记录及日志吗？删除后不可恢复。`,
+      content: `确定清空全部 ${runHistory.length} 条部署历史与 ${workflowRunHistory.length} 条工作流历史记录及日志吗？删除后不可恢复。`,
       okText: "清空",
       danger: true,
       onOk: async () => {
         await clearRunHistory();
+        await clearWorkflowRunHistory();
         toast.success("历史记录已清空");
       },
     });
   };
 
-  const filteredHistory = useMemo(() => {
-    const keyword = historySearch.trim().toLowerCase();
-    const sorted = [...runHistory].sort((a, b) => b.startedAt - a.startedAt);
-    if (!keyword) return sorted;
-    return sorted.filter(
-      (r) =>
-        r.taskName.toLowerCase().includes(keyword) ||
-        r.projectName.toLowerCase().includes(keyword) ||
-        r.serverLabel.toLowerCase().includes(keyword),
+  const workflowTargetLabel = (record: WorkflowRunHistory) => {
+    const hosts = Array.from(
+      new Set(record.nodes.flatMap((n) => (n.targets || []).map((t) => t.serverHost || "")).filter(Boolean)),
     );
-  }, [runHistory, historySearch]);
+    if (hosts.length > 0) return hosts.join("、");
+    return `${record.nodes.length} 个节点`;
+  };
+
+  const mergedHistory = useMemo<HistoryRow[]>(() => {
+    const rows: HistoryRow[] = [
+      ...runHistory.map((record) => ({ kind: "deploy" as const, startedAt: record.startedAt, record })),
+      ...workflowRunHistory.map((record) => ({ kind: "workflow" as const, startedAt: record.startedAt, record })),
+    ];
+    rows.sort((a, b) => b.startedAt - a.startedAt);
+    const keyword = historySearch.trim().toLowerCase();
+    return rows.filter((row) => {
+      if (historyKind !== "all" && row.kind !== historyKind) return false;
+      if (!keyword) return true;
+      if (row.kind === "deploy") {
+        const r = row.record;
+        return (
+          r.taskName.toLowerCase().includes(keyword) ||
+          r.projectName.toLowerCase().includes(keyword) ||
+          r.serverLabel.toLowerCase().includes(keyword)
+        );
+      }
+      const w = row.record;
+      const serverText = w.nodes
+        .flatMap((n) => (n.targets || []).map((t) => t.serverHost || ""))
+        .join(" ")
+        .toLowerCase();
+      return (
+        w.workflowName.toLowerCase().includes(keyword) ||
+        w.projectName.toLowerCase().includes(keyword) ||
+        serverText.includes(keyword)
+      );
+    });
+  }, [runHistory, workflowRunHistory, historySearch, historyKind]);
 
   useEffect(() => {
     setHistoryPage(1);
-  }, [historySearch, runHistory.length]);
+  }, [historySearch, historyKind, runHistory.length, workflowRunHistory.length]);
 
-  const totalHistoryPages = Math.max(1, Math.ceil(filteredHistory.length / PAGE_SIZE));
+  const totalHistoryPages = Math.max(1, Math.ceil(mergedHistory.length / PAGE_SIZE));
   const safePage = Math.min(historyPage, totalHistoryPages);
-  const pagedHistory = filteredHistory.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+  const pagedHistory = mergedHistory.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+
+  const exportWorkflowHistoryLogs = async () => {
+    if (!viewingWorkflowHistory) return;
+    try {
+      const path = await bridge.selectSavePath(
+        "导出工作流历史日志",
+        `codedeploy-workflow-history-${viewingWorkflowHistory.runId.slice(0, 12)}.log`,
+      );
+      if (!path) return;
+      await bridge.writeTextFile(path, logsToText(viewingWorkflowHistory.logs) + "\n");
+      toast.success("历史日志已导出");
+    } catch (error) {
+      toast.error(`导出失败：${bridge.errorMessage(error)}`);
+    }
+  };
 
   const activeBatchDone = activeBatch?.done ?? 0;
   const activeBatchTotal = activeBatch?.total ?? 0;
@@ -309,12 +410,13 @@ export default function ConsolePage() {
       <Tabs value={tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col">
         <TabsList className="mb-3">
           <TabsTrigger value="current">当前运行{runningCount > 0 ? `（${runningCount} 运行中）` : ""}</TabsTrigger>
-          <TabsTrigger value="history">历史记录（{runHistory.length}）</TabsTrigger>
+          <TabsTrigger value="history">历史记录（{runHistory.length + workflowRunHistory.length}）</TabsTrigger>
         </TabsList>
 
         <TabsContent value="current" className="min-h-0 flex-1">
           <div className="flex min-h-0 flex-1 flex-col gap-3">
-            {/* 批次信息 */}
+            {/* 批次信息（选中工作流运行时由工作流面板展示自身工具栏） */}
+            {!activeWorkflowRun && (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3 shadow-xs">
               {activeBatch ? (
                 <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3">
@@ -366,15 +468,75 @@ export default function ConsolePage() {
                 </Button>
               </div>
             </div>
+            )}
 
-            {orderedRuns.length === 0 ? (
+            {orderedRuns.length === 0 && workflowRunOrder.length === 0 ? (
               <div className="flex flex-1 items-center justify-center rounded-xl border border-dashed border-border bg-card">
-                <div className="text-[13px] text-muted-foreground py-4">还没有运行记录，去「部署任务」发起一次部署吧</div>
+                <div className="text-[13px] text-muted-foreground py-4">
+                  还没有运行记录，去「部署任务」或「工作流」发起一次部署吧
+                </div>
               </div>
             ) : (
               <div className="flex h-[560px] min-h-0 gap-3">
                 {/* 左侧运行列表 */}
                 <aside className="flex w-[290px] shrink-0 flex-col overflow-auto rounded-xl border border-border bg-card p-2 shadow-xs">
+                  {workflowRunOrder.length > 0 && (
+                    <div className="mb-2">
+                      <div className="px-2 pb-1 text-[11.5px] font-semibold text-muted-foreground">工作流运行</div>
+                      <div className="flex flex-col gap-1">
+                        {workflowRunOrder.map((runId) => {
+                          const wfRun = workflowRuns[runId];
+                          if (!wfRun) return null;
+                          const active = activeWorkflowRunId === runId;
+                          const duration = (wfRun.endedAt || Date.now()) - (wfRun.startedAt || Date.now());
+                          const states = Object.values(wfRun.nodeStates);
+                          const done = states.filter((n) => n.status === "success" || n.status === "warning").length;
+                          const isRunning = wfRun.status === "pending" || wfRun.status === "running";
+                          const percent = states.length > 0 ? Math.round((done / states.length) * 100) : 0;
+                          return (
+                            <div
+                              key={runId}
+                              onClick={() => {
+                                setActiveBatch(null);
+                                setActiveRun(null);
+                                setActiveWorkflowRun(runId);
+                              }}
+                              className={cn(
+                                "cursor-pointer rounded-md border px-2.5 py-2 transition-colors",
+                                active
+                                  ? "border-primary/30 bg-primary/5"
+                                  : "border-transparent hover:border-border hover:bg-accent/40",
+                              )}
+                            >
+                              <div className="flex items-center gap-2">
+                                <StatusIcon status={wfRun.status} />
+                                <span
+                                  className="min-w-0 flex-1 truncate text-[13px] font-medium text-foreground"
+                                  title={wfRun.workflowName}
+                                >
+                                  {wfRun.workflowName}
+                                </span>
+                                <span className="shrink-0 text-[11px] text-muted-foreground">
+                                  {formatDuration(Math.max(0, duration))}
+                                </span>
+                              </div>
+                              <div className="mt-0.5 flex items-center justify-between gap-2 pl-6 text-[11.5px] text-muted-foreground">
+                                <span className="truncate">{wfRun.projectName}</span>
+                                <span className="shrink-0">
+                                  {statusLabel(wfRun.status)} · {done}/{states.length}
+                                </span>
+                              </div>
+                              {isRunning && (
+                                <div className="mt-1.5 pl-6">
+                                  <Progress value={percent} />
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
                   {batchOrder.map((batchId) => {
                     const batch = batches[batchId];
                     if (!batch) return null;
@@ -386,10 +548,13 @@ export default function ConsolePage() {
                       <div key={batchId} className="mb-2">
                         <button
                           type="button"
-                          onClick={() => setActiveBatch(batchId)}
+                          onClick={() => {
+                            setActiveWorkflowRun(null);
+                            setActiveBatch(batchId);
+                          }}
                           className={cn(
                             "flex w-full cursor-pointer items-center justify-between rounded-md px-2 py-1.5 text-left text-[12px]",
-                            activeBatchId === batchId
+                            activeBatchId === batchId && !activeWorkflowRun
                               ? "bg-primary/10 text-primary"
                               : "text-muted-foreground hover:bg-accent",
                           )}
@@ -411,12 +576,13 @@ export default function ConsolePage() {
                               <div
                                 key={run.runId}
                                 onClick={() => {
+                                  setActiveWorkflowRun(null);
                                   setActiveBatch(batchId);
                                   setActiveRun(run.runId);
                                 }}
                                 className={cn(
                                   "cursor-pointer rounded-md border px-2.5 py-2 transition-colors",
-                                  active
+                                  active && !activeWorkflowRun
                                     ? "border-primary/30 bg-primary/5"
                                     : "border-transparent hover:border-border hover:bg-accent/40",
                                 )}
@@ -470,7 +636,10 @@ export default function ConsolePage() {
                   })}
                 </aside>
 
-                {/* 右侧终端输出 */}
+                {/* 右侧终端输出 / 工作流运行面板 */}
+                {activeWorkflowRun ? (
+                  <WorkflowRunPanel run={activeWorkflowRun} />
+                ) : (
                 <section className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-card p-3 shadow-xs">
                   <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2">
@@ -541,6 +710,7 @@ export default function ConsolePage() {
                     emptyText={activeRun ? "等待输出..." : "请选择左侧任务查看日志"}
                   />
                 </section>
+                )}
               </div>
             )}
           </div>
@@ -548,24 +718,35 @@ export default function ConsolePage() {
 
         <TabsContent value="history" className="flex min-h-0 flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card px-3 py-2 shadow-xs">
-            <div className="relative w-[300px] max-w-full">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={historySearch}
-                onChange={(e) => setHistorySearch(e.target.value)}
-                placeholder="按任务名 / 项目 / 服务器搜索历史"
-                className="pl-8"
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative w-[300px] max-w-full">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  value={historySearch}
+                  onChange={(e) => setHistorySearch(e.target.value)}
+                  placeholder="按任务 / 工作流、项目、服务器搜索历史"
+                  className="pl-8"
+                />
+              </div>
+              <Segmented
+                value={historyKind}
+                onChange={(v) => setHistoryKind(v as "all" | "deploy" | "workflow")}
+                options={[
+                  { label: "全部", value: "all" },
+                  { label: "部署", value: "deploy" },
+                  { label: "工作流", value: "workflow" },
+                ]}
               />
             </div>
             <div className="flex items-center gap-2">
               <span className="text-[12px] text-muted-foreground">
-                共 {runHistory.length} 条，历史日志保存在本机 IndexedDB，不参与数据导出
+                共 {runHistory.length + workflowRunHistory.length} 条，历史日志保存在本机 IndexedDB，不参与数据导出
               </span>
               <Button
                 size="sm"
                 variant="outline"
                 className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-                disabled={runHistory.length === 0}
+                disabled={runHistory.length + workflowRunHistory.length === 0}
                 onClick={handleClearHistory}
               >
                 <Trash2 className="size-3.5" />
@@ -578,10 +759,10 @@ export default function ConsolePage() {
             <Table>
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
-                  <TableHead className="w-[170px]">任务</TableHead>
+                  <TableHead className="w-[110px]">类型</TableHead>
+                  <TableHead className="w-[170px]">名称</TableHead>
                   <TableHead className="w-[130px]">项目</TableHead>
-                  <TableHead className="w-[190px]">服务器</TableHead>
-                  <TableHead className="w-[84px]">模式</TableHead>
+                  <TableHead className="w-[190px]">服务器 / 节点</TableHead>
                   <TableHead className="w-[88px]">状态</TableHead>
                   <TableHead className="w-[90px]">耗时</TableHead>
                   <TableHead className="w-[165px]">开始时间</TableHead>
@@ -596,61 +777,120 @@ export default function ConsolePage() {
                     </TableCell>
                   </TableRow>
                 ) : (
-                  pagedHistory.map((record) => (
-                    <TableRow key={record.runId}>
-                      <TableCell className="font-medium text-foreground">{record.taskName}</TableCell>
-                      <TableCell>{record.projectName}</TableCell>
-                      <TableCell className="max-w-[190px] truncate" title={record.serverLabel}>
-                        {record.serverLabel}
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant="muted">{modeLabel(record.mode)}</Badge>
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant={statusVariant(record.status)}>{statusLabel(record.status)}</Badge>
-                      </TableCell>
-                      <TableCell>{formatDuration(record.durationMs)}</TableCell>
-                      <TableCell className="text-[12.5px] text-muted-foreground">{formatTime(record.startedAt)}</TableCell>
-                      <TableCell>
-                        <div className="flex items-center justify-end gap-0.5">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="h-7 px-2 text-[12.5px]"
-                            onClick={() => handleRerun(record.taskId, record.taskName)}
-                          >
-                            <RotateCcw className="size-3.5" />
-                            再次执行
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="h-7 px-2 text-[12.5px]"
-                            onClick={() => setViewingHistory(record)}
-                          >
-                            <Eye className="size-3.5" />
-                            查看日志
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="h-7 px-2 text-[12.5px] text-destructive hover:bg-destructive/10 hover:text-destructive"
-                            onClick={() => handleDeleteHistory(record)}
-                          >
-                            <Trash2 className="size-3.5" />
-                            删除
-                          </Button>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ))
+                  pagedHistory.map((row) => {
+                    if (row.kind === "deploy") {
+                      const record = row.record;
+                      return (
+                        <TableRow key={`deploy-${record.runId}`}>
+                          <TableCell>
+                            <Badge variant="muted">部署 · {modeLabel(record.mode)}</Badge>
+                          </TableCell>
+                          <TableCell className="font-medium text-foreground">{record.taskName}</TableCell>
+                          <TableCell>{record.projectName}</TableCell>
+                          <TableCell className="max-w-[190px] truncate" title={record.serverLabel}>
+                            {record.serverLabel}
+                          </TableCell>
+                          <TableCell>
+                            <Badge variant={statusVariant(record.status)}>{statusLabel(record.status)}</Badge>
+                          </TableCell>
+                          <TableCell>{formatDuration(record.durationMs)}</TableCell>
+                          <TableCell className="text-[12.5px] text-muted-foreground">
+                            {formatTime(record.startedAt)}
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex items-center justify-end gap-0.5">
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-7 px-2 text-[12.5px]"
+                                onClick={() => handleRerun(record.taskId, record.taskName)}
+                              >
+                                <RotateCcw className="size-3.5" />
+                                再次执行
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-7 px-2 text-[12.5px]"
+                                onClick={() => setViewingHistory(record)}
+                              >
+                                <Eye className="size-3.5" />
+                                查看日志
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-7 px-2 text-[12.5px] text-destructive hover:bg-destructive/10 hover:text-destructive"
+                                onClick={() => handleDeleteHistory(record)}
+                              >
+                                <Trash2 className="size-3.5" />
+                                删除
+                              </Button>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    }
+                    const record = row.record;
+                    const targetText = workflowTargetLabel(record);
+                    return (
+                      <TableRow key={`workflow-${record.runId}`}>
+                        <TableCell>
+                          <Badge variant="info">工作流</Badge>
+                        </TableCell>
+                        <TableCell className="font-medium text-foreground">{record.workflowName}</TableCell>
+                        <TableCell>{record.projectName}</TableCell>
+                        <TableCell className="max-w-[190px] truncate" title={targetText}>
+                          {targetText}
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant={statusVariant(record.status)}>{statusLabel(record.status)}</Badge>
+                        </TableCell>
+                        <TableCell>{formatDuration(record.durationMs)}</TableCell>
+                        <TableCell className="text-[12.5px] text-muted-foreground">
+                          {formatTime(record.startedAt)}
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex items-center justify-end gap-0.5">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="h-7 px-2 text-[12.5px]"
+                              onClick={() => handleRerunWorkflow(record.workflowId, record.workflowName)}
+                            >
+                              <RotateCcw className="size-3.5" />
+                              再次执行
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="h-7 px-2 text-[12.5px]"
+                              onClick={() => setViewingWorkflowHistory(record)}
+                            >
+                              <Eye className="size-3.5" />
+                              查看日志
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="h-7 px-2 text-[12.5px] text-destructive hover:bg-destructive/10 hover:text-destructive"
+                              onClick={() => handleDeleteWorkflowHistory(record)}
+                            >
+                              <Trash2 className="size-3.5" />
+                              删除
+                            </Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })
                 )}
               </TableBody>
             </Table>
-            {filteredHistory.length > PAGE_SIZE && (
+            {mergedHistory.length > PAGE_SIZE && (
               <div className="flex items-center justify-between border-t border-border/70 px-3 py-2 text-[12.5px] text-muted-foreground">
                 <span>
-                  第 {safePage} / {totalHistoryPages} 页，共 {filteredHistory.length} 条
+                  第 {safePage} / {totalHistoryPages} 页，共 {mergedHistory.length} 条
                 </span>
                 <div className="flex items-center gap-1.5">
                   <Button
@@ -727,6 +967,93 @@ export default function ConsolePage() {
               导出日志
             </Button>
             <Button onClick={() => setViewingHistory(null)}>关闭</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(viewingWorkflowHistory)}
+        onOpenChange={(next) => !next && setViewingWorkflowHistory(null)}
+      >
+        <DialogContent className="max-w-[980px]">
+          <DialogHeader>
+            <DialogTitle className="truncate text-[15px]">
+              {viewingWorkflowHistory
+                ? `${viewingWorkflowHistory.projectName} / ${viewingWorkflowHistory.workflowName} · ${formatTime(
+                    viewingWorkflowHistory.startedAt,
+                  )}`
+                : "工作流历史日志"}
+            </DialogTitle>
+            <DialogDescription className="sr-only">工作流历史运行日志</DialogDescription>
+          </DialogHeader>
+          {viewingWorkflowHistory && (
+            <div className="flex flex-col gap-2">
+              <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-muted-foreground">
+                <Badge variant={statusVariant(viewingWorkflowHistory.status)}>
+                  {statusLabel(viewingWorkflowHistory.status)}
+                </Badge>
+                <span>节点：{viewingWorkflowHistory.nodes.length} 个</span>
+                <span>耗时：{formatDuration(viewingWorkflowHistory.durationMs)}</span>
+                <span>日志：{viewingWorkflowHistory.logs.length} 行</span>
+              </div>
+              {viewingWorkflowHistory.error && (
+                <div className="rounded-md border border-destructive/25 bg-destructive/5 px-3 py-2 text-[12.5px] text-destructive">
+                  {viewingWorkflowHistory.error}
+                </div>
+              )}
+              <div className="max-h-[220px] overflow-auto rounded-md border border-border/70 bg-muted/20">
+                {viewingWorkflowHistory.nodes.length === 0 ? (
+                  <div className="px-3 py-4 text-center text-[12.5px] text-muted-foreground">没有节点记录</div>
+                ) : (
+                  viewingWorkflowHistory.nodes.map((node) => (
+                    <div
+                      key={`${node.stageId}-${node.nodeId}`}
+                      className="flex items-start gap-2 border-b border-border/50 px-3 py-1.5 text-[12.5px] last:border-b-0"
+                    >
+                      <StatusIcon status={node.status} />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-medium text-foreground">{node.nodeName}</span>
+                          <Badge variant="muted">{workflowNodeTypeLabel(node.nodeType)}</Badge>
+                          {node.stageName && (
+                            <span className="text-[11.5px] text-muted-foreground">{node.stageName}</span>
+                          )}
+                          {typeof node.durationMs === "number" && node.durationMs > 0 && (
+                            <span className="text-[11.5px] text-muted-foreground">
+                              {formatDuration(node.durationMs)}
+                            </span>
+                          )}
+                        </div>
+                        {(node.error || node.summary) && (
+                          <div
+                            className={cn(
+                              "mt-0.5 break-all text-[12px]",
+                              node.error ? "text-destructive" : "text-muted-foreground",
+                            )}
+                          >
+                            {node.error || node.summary}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+              <div className="flex h-[380px] flex-col">
+                <TerminalView
+                  logs={viewingWorkflowHistory.logs}
+                  autoScroll={false}
+                  emptyText="该次运行没有日志"
+                />
+              </div>
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={exportWorkflowHistoryLogs}>
+              <Download className="size-3.5" />
+              导出日志
+            </Button>
+            <Button onClick={() => setViewingWorkflowHistory(null)}>关闭</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

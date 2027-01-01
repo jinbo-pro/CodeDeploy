@@ -43,6 +43,7 @@ func main() {
 			application.NewService(app.NewSystemService(paths, getApp)),
 			application.NewService(&app.ServerService{}),
 			application.NewService(&app.DeployService{Engine: engine}),
+			application.NewService(&app.WorkflowService{Engine: engine}),
 			application.NewService(&app.NotifyService{}),
 			application.NewService(app.NewUpdateService(getApp)),
 		},

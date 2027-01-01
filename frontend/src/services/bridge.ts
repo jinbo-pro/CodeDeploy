@@ -1,8 +1,34 @@
-import { DeployService, NotifyService, ServerService, SystemService, UpdateService } from "../../bindings/codedeploy/internal/app";
+import {
+  DeployService,
+  NotifyService,
+  ServerService,
+  SystemService,
+  UpdateService,
+  WorkflowService,
+} from "../../bindings/codedeploy/internal/app";
 import type { AppPaths, FileFilter, UpdateInfo } from "../../bindings/codedeploy/internal/app/models";
-import type { DeployRequest, DeployResult, HookPlan, HookSpec, SSHTarget } from "../../bindings/codedeploy/internal/deploy/models";
+import type {
+  DeployRequest,
+  DeployResult,
+  HookPlan,
+  HookSpec,
+  SSHTarget,
+  WorkflowRequest,
+  WorkflowResult,
+} from "../../bindings/codedeploy/internal/deploy/models";
 
-export type { AppPaths, FileFilter, UpdateInfo, DeployRequest, DeployResult, HookPlan, HookSpec, SSHTarget };
+export type {
+  AppPaths,
+  FileFilter,
+  UpdateInfo,
+  DeployRequest,
+  DeployResult,
+  HookPlan,
+  HookSpec,
+  SSHTarget,
+  WorkflowRequest,
+  WorkflowResult,
+};
 
 export function errorMessage(error: unknown): string {
   if (!error) return "未知错误";
@@ -83,6 +109,14 @@ export async function runDeploy(req: DeployRequest): Promise<DeployResult> {
 
 export async function cancelDeploy(runId: string): Promise<void> {
   await DeployService.CancelDeploy(runId);
+}
+
+export async function runWorkflow(req: WorkflowRequest): Promise<WorkflowResult> {
+  return WorkflowService.RunWorkflow(req);
+}
+
+export async function cancelWorkflow(runId: string): Promise<void> {
+  await WorkflowService.CancelWorkflow(runId);
 }
 
 export async function notify(title: string, body: string): Promise<void> {

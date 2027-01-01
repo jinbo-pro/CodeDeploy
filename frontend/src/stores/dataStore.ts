@@ -10,6 +10,9 @@ import type {
   Server,
   Settings,
   TaskRuntime,
+  Workflow,
+  WorkflowRunHistory,
+  WorkflowRuntime,
 } from "../types";
 
 interface DataState {
@@ -20,9 +23,11 @@ interface DataState {
   tasks: DeployTask[];
   servers: Server[];
   hookProfiles: HookProfile[];
+  workflows: Workflow[];
   settings: Settings;
   backupRecords: BackupRecord[];
   runHistory: RunHistory[];
+  workflowRunHistory: WorkflowRunHistory[];
   paths: AppPaths | null;
 
   loadAll: () => Promise<void>;
@@ -42,6 +47,10 @@ interface DataState {
   saveHookProfile: (profile: HookProfile) => Promise<void>;
   deleteHookProfile: (id: string) => Promise<void>;
 
+  saveWorkflow: (workflow: Workflow) => Promise<void>;
+  deleteWorkflow: (id: string) => Promise<void>;
+  updateWorkflowRuntime: (workflowId: string, patch: Partial<WorkflowRuntime>) => Promise<Workflow | null>;
+
   saveSettings: (settings: Partial<Settings>) => Promise<Settings>;
 
   addBackupRecord: (record: BackupRecord) => Promise<void>;
@@ -50,6 +59,10 @@ interface DataState {
   addRunHistory: (record: RunHistory) => Promise<void>;
   deleteRunHistory: (runId: string) => Promise<void>;
   clearRunHistory: () => Promise<void>;
+
+  addWorkflowRunHistory: (record: WorkflowRunHistory) => Promise<void>;
+  deleteWorkflowRunHistory: (runId: string) => Promise<void>;
+  clearWorkflowRunHistory: () => Promise<void>;
 
   clearAllData: () => Promise<void>;
   resetMemory: () => void;
@@ -63,31 +76,38 @@ export const useDataStore = create<DataState>((set, get) => ({
   tasks: [],
   servers: [],
   hookProfiles: [],
+  workflows: [],
   settings: repo.DEFAULT_SETTINGS,
   backupRecords: [],
   runHistory: [],
+  workflowRunHistory: [],
   paths: null,
 
   loadAll: async () => {
     set({ loading: true, loadError: "" });
     try {
-      const [projects, tasks, servers, hookProfiles, settings, backupRecords, runHistory] = await Promise.all([
-        repo.listProjects(),
-        repo.listTasks(),
-        repo.listServers(),
-        repo.listHookProfiles(),
-        repo.getSettings(),
-        repo.listBackupRecords(),
-        repo.listRunHistory(),
-      ]);
+      const [projects, tasks, servers, hookProfiles, workflows, settings, backupRecords, runHistory, workflowRunHistory] =
+        await Promise.all([
+          repo.listProjects(),
+          repo.listTasks(),
+          repo.listServers(),
+          repo.listHookProfiles(),
+          repo.listWorkflows(),
+          repo.getSettings(),
+          repo.listBackupRecords(),
+          repo.listRunHistory(),
+          repo.listWorkflowRunHistory(),
+        ]);
       set({
         projects,
         tasks,
         servers,
         hookProfiles,
+        workflows,
         settings,
         backupRecords,
         runHistory,
+        workflowRunHistory,
         loaded: true,
         loading: false,
       });
@@ -112,6 +132,7 @@ export const useDataStore = create<DataState>((set, get) => ({
     set((state) => ({
       projects: state.projects.filter((p) => p.id !== id),
       tasks: state.tasks.filter((t) => t.projectId !== id),
+      workflows: state.workflows.filter((w) => w.projectId !== id),
     }));
   },
 
@@ -173,6 +194,33 @@ export const useDataStore = create<DataState>((set, get) => ({
     }));
   },
 
+  saveWorkflow: async (workflow) => {
+    await repo.putWorkflow(workflow);
+    const exists = get().workflows.some((w) => w.id === workflow.id);
+    set((state) => ({
+      workflows: exists
+        ? state.workflows.map((w) => (w.id === workflow.id ? workflow : w))
+        : [...state.workflows, workflow],
+    }));
+  },
+
+  deleteWorkflow: async (id) => {
+    await repo.removeWorkflow(id);
+    set((state) => ({ workflows: state.workflows.filter((w) => w.id !== id) }));
+  },
+
+  updateWorkflowRuntime: async (workflowId, patch) => {
+    const workflow = get().workflows.find((w) => w.id === workflowId);
+    if (!workflow) return null;
+    const updated: Workflow = {
+      ...workflow,
+      runtime: { ...(workflow.runtime || {}), ...patch },
+    };
+    await repo.putWorkflow(updated);
+    set((state) => ({ workflows: state.workflows.map((w) => (w.id === workflowId ? updated : w)) }));
+    return updated;
+  },
+
   deleteHookProfile: async (id) => {
     await repo.removeHookProfile(id);
     set((state) => ({
@@ -215,6 +263,23 @@ export const useDataStore = create<DataState>((set, get) => ({
     set({ runHistory: [] });
   },
 
+  addWorkflowRunHistory: async (record) => {
+    await repo.putWorkflowRunHistory(record);
+    set((state) => ({
+      workflowRunHistory: [record, ...state.workflowRunHistory.filter((r) => r.runId !== record.runId)],
+    }));
+  },
+
+  deleteWorkflowRunHistory: async (runId) => {
+    await repo.removeWorkflowRunHistory(runId);
+    set((state) => ({ workflowRunHistory: state.workflowRunHistory.filter((r) => r.runId !== runId) }));
+  },
+
+  clearWorkflowRunHistory: async () => {
+    await repo.clearWorkflowRunHistory();
+    set({ workflowRunHistory: [] });
+  },
+
   clearAllData: async () => {
     await repo.clearAllData();
     set({
@@ -222,9 +287,11 @@ export const useDataStore = create<DataState>((set, get) => ({
       tasks: [],
       servers: [],
       hookProfiles: [],
+      workflows: [],
       settings: repo.DEFAULT_SETTINGS,
       backupRecords: [],
       runHistory: [],
+      workflowRunHistory: [],
     });
   },
 
@@ -235,8 +302,10 @@ export const useDataStore = create<DataState>((set, get) => ({
       tasks: [],
       servers: [],
       hookProfiles: [],
+      workflows: [],
       settings: repo.DEFAULT_SETTINGS,
       backupRecords: [],
       runHistory: [],
+      workflowRunHistory: [],
     }),
 }));

@@ -8,6 +8,13 @@ import type {
   LogLine,
   RunState,
   RunStatus,
+  WorkflowEventLog,
+  WorkflowEventNode,
+  WorkflowEventProgress,
+  WorkflowEventStatus,
+  WorkflowNodeState,
+  WorkflowNodeType,
+  WorkflowRunState,
 } from "../types";
 
 export const MAX_LOGS_PER_RUN = 20000;
@@ -20,12 +27,16 @@ interface RuntimeState {
   batchOrder: string[];
   activeBatchId: string | null;
   activeRunId: string | null;
+  workflowRuns: Record<string, WorkflowRunState>;
+  workflowRunOrder: string[];
+  activeWorkflowRunId: string | null;
   consoleView: "single" | "merged";
   lastStatusText: string;
 
   setPage: (page: AppPage) => void;
   setActiveBatch: (batchId: string | null) => void;
   setActiveRun: (runId: string | null) => void;
+  setActiveWorkflowRun: (runId: string | null) => void;
   setConsoleView: (view: "single" | "merged") => void;
   setLastStatus: (text: string) => void;
 
@@ -37,6 +48,14 @@ interface RuntimeState {
   handleLog: (ev: DeployEventLog) => void;
   handleStatus: (ev: DeployEventStatus) => void;
   handleProgress: (ev: DeployEventProgress) => void;
+
+  createWorkflowRun: (run: WorkflowRunState) => void;
+  handleWorkflowLog: (ev: WorkflowEventLog) => void;
+  handleWorkflowNode: (ev: WorkflowEventNode) => void;
+  handleWorkflowStatus: (ev: WorkflowEventStatus) => void;
+  handleWorkflowProgress: (ev: WorkflowEventProgress) => void;
+  setWorkflowRunPatch: (runId: string, patch: Partial<WorkflowRunState>) => void;
+  removeWorkflowRun: (runId: string) => void;
 
   appendLog: (runId: string, line: LogLine) => void;
   setRunStatus: (runId: string, status: RunStatus, patch?: Partial<RunState>) => void;
@@ -59,12 +78,16 @@ export const useRuntimeStore = create<RuntimeState>((set, get) => ({
   batchOrder: [],
   activeBatchId: null,
   activeRunId: null,
+  workflowRuns: {},
+  workflowRunOrder: [],
+  activeWorkflowRunId: null,
   consoleView: "single",
   lastStatusText: "就绪",
 
   setPage: (page) => set({ page }),
   setActiveBatch: (batchId) => set({ activeBatchId: batchId }),
   setActiveRun: (runId) => set({ activeRunId: runId }),
+  setActiveWorkflowRun: (runId) => set({ activeWorkflowRunId: runId }),
   setConsoleView: (consoleView) => set({ consoleView }),
   setLastStatus: (lastStatusText) => set({ lastStatusText }),
 
@@ -137,6 +160,134 @@ export const useRuntimeStore = create<RuntimeState>((set, get) => ({
     }
   },
 
+  createWorkflowRun: (run) =>
+    set((state) => ({
+      workflowRuns: { ...state.workflowRuns, [run.runId]: run },
+      workflowRunOrder: state.workflowRunOrder.includes(run.runId)
+        ? state.workflowRunOrder
+        : [run.runId, ...state.workflowRunOrder],
+      activeWorkflowRunId: run.runId,
+      activeBatchId: null,
+      activeRunId: null,
+    })),
+
+  handleWorkflowLog: (ev) => {
+    if (!ev?.runId) return;
+    const state = get();
+    const run = state.workflowRuns[ev.runId];
+    if (!run) return;
+    let logs = run.logs;
+    let truncated = run.logsTruncated;
+    if (logs.length >= MAX_LOGS_PER_RUN) {
+      logs = logs.slice(logs.length - MAX_LOGS_PER_RUN + 1);
+      truncated = true;
+    }
+    const line: LogLine = {
+      ts: ev.ts || Date.now(),
+      level: normalizeLevel(ev.level),
+      step: ev.nodeName || "系统",
+      stream: ev.stream === "stderr" || ev.stream === "stdout" ? ev.stream : "system",
+      text: ev.text ?? "",
+      nodeId: ev.nodeId,
+      nodeName: ev.nodeName,
+    };
+    set({
+      workflowRuns: {
+        ...state.workflowRuns,
+        [ev.runId]: { ...run, logs: [...logs, line], logsTruncated: truncated },
+      },
+    });
+  },
+
+  handleWorkflowNode: (ev) => {
+    if (!ev?.runId) return;
+    const state = get();
+    const run = state.workflowRuns[ev.runId];
+    if (!run) return;
+    const prev = run.nodeStates[ev.nodeId];
+    const next: WorkflowNodeState = {
+      nodeId: ev.nodeId,
+      stageId: ev.stageId,
+      stageName: ev.stageName ?? prev?.stageName,
+      nodeName: ev.nodeName || prev?.nodeName || ev.nodeId,
+      nodeType: (ev.nodeType as WorkflowNodeType) || prev?.nodeType || "build",
+      status: ev.status,
+      summary: ev.summary ?? prev?.summary,
+      error: ev.error ?? prev?.error,
+      startedAt: ev.startedAt ?? prev?.startedAt,
+      endedAt: ev.endedAt ?? (ev.status === "running" ? undefined : prev?.endedAt),
+      durationMs: ev.durationMs ?? prev?.durationMs,
+      progress: ev.status === "running" ? prev?.progress : undefined,
+      targets: prev?.targets,
+    };
+    set({
+      workflowRuns: {
+        ...state.workflowRuns,
+        [ev.runId]: {
+          ...run,
+          startedAt: run.startedAt || (ev.startedAt && ev.status !== "running" ? ev.startedAt : run.startedAt),
+          nodeStates: { ...run.nodeStates, [ev.nodeId]: next },
+        },
+      },
+    });
+  },
+
+  handleWorkflowStatus: (ev) => {
+    if (!ev?.runId) return;
+    const state = get();
+    const run = state.workflowRuns[ev.runId];
+    if (!run) return;
+    const patch: Partial<WorkflowRunState> = {
+      status: ev.status === "running" ? "running" : ev.status,
+      startedAt: run.startedAt || ev.startedAt,
+      error: ev.error,
+    };
+    if (ev.status !== "running") {
+      patch.endedAt = ev.endedAt || Date.now();
+    }
+    set({ workflowRuns: { ...state.workflowRuns, [ev.runId]: { ...run, ...patch } } });
+  },
+
+  handleWorkflowProgress: (ev) => {
+    if (!ev?.runId) return;
+    const state = get();
+    const run = state.workflowRuns[ev.runId];
+    if (!run) return;
+    const prev = run.nodeStates[ev.nodeId];
+    if (!prev) return;
+    const progress = Math.max(prev.progress ?? 0, ev.percent ?? 0);
+    set({
+      workflowRuns: {
+        ...state.workflowRuns,
+        [ev.runId]: {
+          ...run,
+          nodeStates: { ...run.nodeStates, [ev.nodeId]: { ...prev, progress } },
+        },
+      },
+    });
+  },
+
+  setWorkflowRunPatch: (runId, patch) =>
+    set((state) => {
+      const run = state.workflowRuns[runId];
+      if (!run) return state;
+      return { workflowRuns: { ...state.workflowRuns, [runId]: { ...run, ...patch } } };
+    }),
+
+  removeWorkflowRun: (runId) =>
+    set((state) => {
+      if (!state.workflowRuns[runId]) return state;
+      const workflowRuns = { ...state.workflowRuns };
+      delete workflowRuns[runId];
+      const workflowRunOrder = state.workflowRunOrder.filter((id) => id !== runId);
+      return {
+        workflowRuns,
+        workflowRunOrder,
+        activeWorkflowRunId:
+          state.activeWorkflowRunId === runId ? (workflowRunOrder[0] ?? null) : state.activeWorkflowRunId,
+      };
+    }),
+
   appendLog: (runId, line) =>
     set((state) => {
       const run = state.runs[runId];
@@ -187,13 +338,30 @@ export const useRuntimeStore = create<RuntimeState>((set, get) => ({
       for (const [id, batch] of Object.entries(state.batches)) {
         if (batch.status === "running") batches[id] = batch;
       }
+      const wfKept: Record<string, WorkflowRunState> = {};
+      const wfOrder: string[] = [];
+      for (const id of state.workflowRunOrder) {
+        const run = state.workflowRuns[id];
+        if (run && (run.status === "pending" || run.status === "running")) {
+          wfKept[id] = run;
+          wfOrder.push(id);
+        }
+      }
+      const activeWorkflowRunId =
+        state.activeWorkflowRunId && wfKept[state.activeWorkflowRunId]
+          ? state.activeWorkflowRunId
+          : (wfOrder[0] ?? null);
+      const hasActiveWorkflow = activeWorkflowRunId !== null;
       return {
         runs: kept,
         runOrder: order,
         batches,
         batchOrder: state.batchOrder.filter((id) => batches[id]),
+        workflowRuns: wfKept,
+        workflowRunOrder: wfOrder,
+        activeWorkflowRunId,
         activeRunId: order[0] ?? null,
-        activeBatchId: order.length > 0 ? kept[order[0]].batchId : null,
+        activeBatchId: !hasActiveWorkflow && order.length > 0 ? kept[order[0]].batchId : null,
       };
     }),
 
@@ -226,4 +394,25 @@ export function getRunningRunId(taskId: string): string | null {
     if (run && run.taskId === taskId && (run.status === "pending" || run.status === "running")) return id;
   }
   return null;
+}
+
+export function isWorkflowRunning(workflowId: string): boolean {
+  return getRunningWorkflowRunId(workflowId) !== null;
+}
+
+export function getRunningWorkflowRunId(workflowId: string): string | null {
+  const { workflowRuns, workflowRunOrder } = useRuntimeStore.getState();
+  for (const id of workflowRunOrder) {
+    const run = workflowRuns[id];
+    if (run && run.workflowId === workflowId && (run.status === "pending" || run.status === "running")) return id;
+  }
+  return null;
+}
+
+export function getRunningWorkflowRunIds(): string[] {
+  const { workflowRuns, workflowRunOrder } = useRuntimeStore.getState();
+  return workflowRunOrder.filter((id) => {
+    const run = workflowRuns[id];
+    return run && (run.status === "pending" || run.status === "running");
+  });
 }

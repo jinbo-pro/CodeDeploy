@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Moon, Rocket, Server, Settings, SquareTerminal, Sun, Webhook, type LucideIcon } from "lucide-react";
+import { Moon, Rocket, Server, Settings, SquareTerminal, Sun, Webhook, Workflow, type LucideIcon } from "lucide-react";
 import { useRuntimeStore } from "../stores/runtimeStore";
 import type { AppPage } from "../types";
 import Logo from "./Logo";
@@ -16,6 +16,7 @@ interface NavItem {
 
 const NAV_ITEMS: NavItem[] = [
   { key: "deploy", label: "部署任务", icon: Rocket },
+  { key: "workflows", label: "工作流", icon: Workflow },
   { key: "console", label: "控制台", icon: SquareTerminal },
   { key: "servers", label: "服务器管理", icon: Server },
   { key: "hooks", label: "钩子管理", icon: Webhook },
@@ -26,7 +27,10 @@ export default function Sidebar() {
   const page = useRuntimeStore((s) => s.page);
   const setPage = useRuntimeStore((s) => s.setPage);
   const runs = useRuntimeStore((s) => s.runs);
-  const runningCount = Object.values(runs).filter((r) => r.status === "running" || r.status === "pending").length;
+  const workflowRuns = useRuntimeStore((s) => s.workflowRuns);
+  const runningCount =
+    Object.values(runs).filter((r) => r.status === "running" || r.status === "pending").length +
+    Object.values(workflowRuns).filter((r) => r.status === "running" || r.status === "pending").length;
   const [isDark, setIsDark] = useState(() => getInitialTheme() === "dark");
 
   const handleToggleTheme = (e: React.MouseEvent<HTMLButtonElement>) => {

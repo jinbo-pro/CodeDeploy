@@ -4,7 +4,16 @@
 export type {
     DeployRequest,
     DeployResult,
+    HealthCheckSpec,
     HookPlan,
     HookSpec,
-    SSHTarget
+    SSHTarget,
+    WorkflowDeployTarget,
+    WorkflowNodeResult,
+    WorkflowNodeSpec,
+    WorkflowRequest,
+    WorkflowResult,
+    WorkflowServer,
+    WorkflowStageSpec,
+    WorkflowTargetResult
 } from "./models.js";

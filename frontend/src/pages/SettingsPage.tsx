@@ -270,7 +270,7 @@ export default function SettingsPage() {
   const handleClearAll = () => {
     confirm({
       title: "清空全部数据",
-      content: "将清空本机全部项目、任务、服务器、钩子方案、设置、备份记录与部署历史（不会删除本地备份文件）。",
+      content: "将清空本机全部项目、任务、工作流、服务器、钩子方案、设置、备份记录、部署历史与工作流历史（不会删除本地备份文件）。",
       okText: "继续",
       danger: true,
       onOk: () => {
@@ -394,7 +394,7 @@ export default function SettingsPage() {
               <TableRow className="hover:bg-transparent">
                 <TableHead className="w-[100px]">版本</TableHead>
                 <TableHead>文件名</TableHead>
-                <TableHead className="w-[140px]">任务</TableHead>
+                <TableHead className="w-[140px]">任务 / 工作流</TableHead>
                 <TableHead className="w-[120px]">项目</TableHead>
                 <TableHead className="w-[90px]">大小</TableHead>
                 <TableHead className="w-[165px]">备份时间</TableHead>
@@ -502,7 +502,7 @@ export default function SettingsPage() {
               <div>
                 <div className="text-[13.5px] font-medium text-foreground">导出数据</div>
                 <div className="mt-0.5 text-[12.5px] text-muted-foreground">
-                  导出项目、任务、钩子方案与设置；服务器数据默认不导出，不包含部署历史与备份记录。
+                  导出项目、任务、工作流、钩子方案与设置；服务器数据默认不导出，不包含部署历史、工作流历史与备份记录。
                 </div>
               </div>
               <Button variant="outline" onClick={() => setExportOpen(true)}>
@@ -689,9 +689,9 @@ export default function SettingsPage() {
           </DialogHeader>
           <div className="flex flex-col gap-3 pt-1">
             <div className="text-[13px] leading-relaxed text-foreground/85">
-              将导出：项目、部署任务、钩子方案、设置（<code className="rounded bg-muted px-1">schemaVersion: 1</code>）。
+              将导出：项目、部署任务、工作流、钩子方案、设置（<code className="rounded bg-muted px-1">schemaVersion: 1</code>）。
               <br />
-              不会导出：部署历史（含日志）、本地备份记录、本地日志文件。
+              不会导出：部署历史（含日志）、工作流历史（含日志）、本地备份记录、本地日志文件。
             </div>
             <label className="flex cursor-pointer items-center gap-2 text-[13px]">
               <Checkbox checked={includeServers} onCheckedChange={setIncludeServers} />
@@ -706,7 +706,7 @@ export default function SettingsPage() {
               </div>
             )}
             <Badge variant="success" className="px-2.5 py-1">
-              当前包含：{includeServers ? "项目 / 任务 / 钩子方案 / 设置 / 服务器" : "项目 / 任务 / 钩子方案 / 设置（不含服务器）"}
+              当前包含：{includeServers ? "项目 / 任务 / 工作流 / 钩子方案 / 设置 / 服务器" : "项目 / 任务 / 工作流 / 钩子方案 / 设置（不含服务器）"}
             </Badge>
           </div>
           <DialogFooter>
@@ -789,10 +789,11 @@ export default function SettingsPage() {
                 </InfoRow>
                 <InfoRow label="钩子方案">{preview.hookProfiles} 条</InfoRow>
                 <InfoRow label="部署任务">{preview.tasks} 条</InfoRow>
+                <InfoRow label="工作流">{preview.workflows} 条</InfoRow>
                 <InfoRow label="设置">{preview.hasSettings ? "包含" : "未包含（保持当前设置）"}</InfoRow>
               </div>
               <p className="m-0 text-[12px] leading-relaxed text-muted-foreground">
-                导入后任务、服务器、钩子方案的引用关系会自动重映射；已有任务被覆盖时保留原有 id 与运行态（备份版本号等）。
+                导入后任务、工作流、服务器、钩子方案的引用关系会自动重映射；已有配置被覆盖时保留原有 id 与运行态（备份版本号等）。
               </p>
             </div>
           )}
@@ -833,6 +834,9 @@ export default function SettingsPage() {
               </InfoRow>
               <InfoRow label="部署任务">
                 新增 {importSummary.tasks.added} 条，覆盖 {importSummary.tasks.updated} 条
+              </InfoRow>
+              <InfoRow label="工作流">
+                新增 {importSummary.workflows.added} 条，覆盖 {importSummary.workflows.updated} 条
               </InfoRow>
               <InfoRow label="设置">{importSummary.settings ? "已覆盖" : "未导入"}</InfoRow>
             </div>
