@@ -1,4 +1,5 @@
 import {
+  DataService,
   DeployService,
   NotifyService,
   ServerService,
@@ -121,4 +122,44 @@ export async function cancelWorkflow(runId: string): Promise<void> {
 
 export async function notify(title: string, body: string): Promise<void> {
   await NotifyService.Notify(title, body);
+}
+
+export async function dataLoadAll(): Promise<string> {
+  return DataService.LoadAll();
+}
+
+export async function dataList(store: string): Promise<string> {
+  return DataService.List(store);
+}
+
+export async function dataPut(store: string, id: string, data: string): Promise<void> {
+  await DataService.Put(store, id, data);
+}
+
+export async function dataDelete(store: string, id: string): Promise<void> {
+  await DataService.Delete(store, id);
+}
+
+export async function dataClear(store: string): Promise<void> {
+  await DataService.Clear(store);
+}
+
+export async function dataDeleteProject(id: string): Promise<void> {
+  await DataService.DeleteProject(id);
+}
+
+export async function dataDeleteHookProfile(id: string): Promise<void> {
+  await DataService.DeleteHookProfile(id);
+}
+
+export async function dataClearAll(): Promise<void> {
+  await DataService.ClearAll();
+}
+
+export async function dataImportLegacy(
+  projectsJSON: string,
+  tasksJSON: string,
+  serversJSON: string,
+): Promise<string> {
+  return DataService.ImportLegacyData(projectsJSON, tasksJSON, serversJSON);
 }

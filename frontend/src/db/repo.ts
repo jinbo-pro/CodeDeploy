@@ -1,4 +1,4 @@
-import { getDB } from "./index";
+import * as bridge from "../services/bridge";
 import type {
   BackupRecord,
   HookProfile,
@@ -19,6 +19,18 @@ export const DEFAULT_SETTINGS: Settings = {
   notifyOnFinish: true,
 };
 
+const STORE = {
+  projects: "projects",
+  tasks: "tasks",
+  servers: "servers",
+  hookProfiles: "hookProfiles",
+  settings: "settings",
+  backupRecords: "backupRecords",
+  runHistory: "runHistory",
+  workflows: "workflows",
+  workflowRunHistory: "workflowRunHistory",
+} as const;
+
 export function normalizeSettings(value?: Partial<Settings> | null): Settings {
   return {
     ...DEFAULT_SETTINGS,
@@ -34,191 +46,167 @@ export function normalizeSettings(value?: Partial<Settings> | null): Settings {
   };
 }
 
+function parseRecords<T>(raw: string): T[] {
+  const parsed = JSON.parse(raw);
+  return Array.isArray(parsed) ? (parsed as T[]) : [];
+}
+
+async function listStore<T>(store: string): Promise<T[]> {
+  return parseRecords<T>(await bridge.dataList(store));
+}
+
+async function putRecord(store: string, id: string, record: unknown): Promise<void> {
+  await bridge.dataPut(store, id, JSON.stringify(record));
+}
+
 export async function listProjects(): Promise<Project[]> {
-  const db = await getDB();
-  return db.getAll("projects");
+  return listStore<Project>(STORE.projects);
 }
 
 export async function listTasks(): Promise<DeployTask[]> {
-  const db = await getDB();
-  return db.getAll("tasks");
+  return listStore<DeployTask>(STORE.tasks);
 }
 
 export async function listServers(): Promise<Server[]> {
-  const db = await getDB();
-  return db.getAll("servers");
+  return listStore<Server>(STORE.servers);
 }
 
 export async function listHookProfiles(): Promise<HookProfile[]> {
-  const db = await getDB();
-  return db.getAll("hookProfiles");
+  return listStore<HookProfile>(STORE.hookProfiles);
 }
 
 export async function getSettings(): Promise<Settings> {
-  const db = await getDB();
-  const value = await db.get("settings", "app");
-  return normalizeSettings(value);
+  const records = await listStore<Partial<Settings>>(STORE.settings);
+  return normalizeSettings(records[0]);
 }
 
 export async function listBackupRecords(): Promise<BackupRecord[]> {
-  const db = await getDB();
-  return db.getAll("backupRecords");
+  return listStore<BackupRecord>(STORE.backupRecords);
 }
 
 export async function listRunHistory(): Promise<RunHistory[]> {
-  const db = await getDB();
-  return db.getAll("runHistory");
+  return listStore<RunHistory>(STORE.runHistory);
 }
 
 export async function listWorkflows(): Promise<Workflow[]> {
-  const db = await getDB();
-  return db.getAll("workflows");
+  return listStore<Workflow>(STORE.workflows);
 }
 
 export async function listWorkflowRunHistory(): Promise<WorkflowRunHistory[]> {
-  const db = await getDB();
-  return db.getAll("workflowRunHistory");
+  return listStore<WorkflowRunHistory>(STORE.workflowRunHistory);
+}
+
+export async function loadAllData(): Promise<{
+  projects: Project[];
+  tasks: DeployTask[];
+  servers: Server[];
+  hookProfiles: HookProfile[];
+  workflows: Workflow[];
+  settings: Settings;
+  backupRecords: BackupRecord[];
+  runHistory: RunHistory[];
+  workflowRunHistory: WorkflowRunHistory[];
+}> {
+  const parsed = JSON.parse(await bridge.dataLoadAll()) as {
+    projects?: Project[];
+    tasks?: DeployTask[];
+    servers?: Server[];
+    hookProfiles?: HookProfile[];
+    workflows?: Workflow[];
+    settings?: Partial<Settings> | null;
+    backupRecords?: BackupRecord[];
+    runHistory?: RunHistory[];
+    workflowRunHistory?: WorkflowRunHistory[];
+  };
+  return {
+    projects: Array.isArray(parsed.projects) ? parsed.projects : [],
+    tasks: Array.isArray(parsed.tasks) ? parsed.tasks : [],
+    servers: Array.isArray(parsed.servers) ? parsed.servers : [],
+    hookProfiles: Array.isArray(parsed.hookProfiles) ? parsed.hookProfiles : [],
+    workflows: Array.isArray(parsed.workflows) ? parsed.workflows : [],
+    settings: normalizeSettings(parsed.settings),
+    backupRecords: Array.isArray(parsed.backupRecords) ? parsed.backupRecords : [],
+    runHistory: Array.isArray(parsed.runHistory) ? parsed.runHistory : [],
+    workflowRunHistory: Array.isArray(parsed.workflowRunHistory) ? parsed.workflowRunHistory : [],
+  };
 }
 
 export async function putProject(project: Project): Promise<void> {
-  const db = await getDB();
-  await db.put("projects", project);
+  await putRecord(STORE.projects, project.id, project);
 }
 
 export async function putTask(task: DeployTask): Promise<void> {
-  const db = await getDB();
-  await db.put("tasks", task);
+  await putRecord(STORE.tasks, task.id, task);
 }
 
 export async function putServer(server: Server): Promise<void> {
-  const db = await getDB();
-  await db.put("servers", server);
+  await putRecord(STORE.servers, server.id, server);
 }
 
 export async function putHookProfile(profile: HookProfile): Promise<void> {
-  const db = await getDB();
-  await db.put("hookProfiles", profile);
+  await putRecord(STORE.hookProfiles, profile.id, profile);
 }
 
 export async function putSettings(settings: Settings): Promise<void> {
-  const db = await getDB();
-  await db.put("settings", normalizeSettings(settings));
+  await putRecord(STORE.settings, "app", normalizeSettings(settings));
 }
 
 export async function putBackupRecord(record: BackupRecord): Promise<void> {
-  const db = await getDB();
-  await db.put("backupRecords", record);
+  await putRecord(STORE.backupRecords, record.id, record);
 }
 
 export async function putRunHistory(record: RunHistory): Promise<void> {
-  const db = await getDB();
-  await db.put("runHistory", record);
+  await putRecord(STORE.runHistory, record.runId, record);
 }
 
 export async function putWorkflow(workflow: Workflow): Promise<void> {
-  const db = await getDB();
-  await db.put("workflows", workflow);
+  await putRecord(STORE.workflows, workflow.id, workflow);
 }
 
 export async function putWorkflowRunHistory(record: WorkflowRunHistory): Promise<void> {
-  const db = await getDB();
-  await db.put("workflowRunHistory", record);
+  await putRecord(STORE.workflowRunHistory, record.runId, record);
 }
 
 export async function removeProject(id: string): Promise<void> {
-  const db = await getDB();
-  const tx = db.transaction(["projects", "tasks", "workflows"], "readwrite");
-  await tx.objectStore("projects").delete(id);
-  const tasks = await tx.objectStore("tasks").index("projectId").getAll(id);
-  for (const task of tasks) {
-    await tx.objectStore("tasks").delete(task.id);
-  }
-  const workflows = await tx.objectStore("workflows").index("projectId").getAll(id);
-  for (const workflow of workflows) {
-    await tx.objectStore("workflows").delete(workflow.id);
-  }
-  await tx.done;
+  await bridge.dataDeleteProject(id);
 }
 
 export async function removeTask(id: string): Promise<void> {
-  const db = await getDB();
-  await db.delete("tasks", id);
+  await bridge.dataDelete(STORE.tasks, id);
 }
 
 export async function removeWorkflow(id: string): Promise<void> {
-  const db = await getDB();
-  await db.delete("workflows", id);
+  await bridge.dataDelete(STORE.workflows, id);
 }
 
 export async function removeServer(id: string): Promise<void> {
-  const db = await getDB();
-  await db.delete("servers", id);
+  await bridge.dataDelete(STORE.servers, id);
 }
 
 export async function removeHookProfile(id: string): Promise<void> {
-  const db = await getDB();
-  const tx = db.transaction(["hookProfiles", "tasks"], "readwrite");
-  await tx.objectStore("hookProfiles").delete(id);
-  const tasks = await tx.objectStore("tasks").getAll();
-  for (const task of tasks) {
-    if (task.hookProfileId === id) {
-      await tx.objectStore("tasks").put({ ...task, hookProfileId: undefined, updatedAt: Date.now() });
-    }
-  }
-  await tx.done;
+  await bridge.dataDeleteHookProfile(id);
 }
 
 export async function removeBackupRecord(id: string): Promise<void> {
-  const db = await getDB();
-  await db.delete("backupRecords", id);
+  await bridge.dataDelete(STORE.backupRecords, id);
 }
 
 export async function removeRunHistory(runId: string): Promise<void> {
-  const db = await getDB();
-  await db.delete("runHistory", runId);
+  await bridge.dataDelete(STORE.runHistory, runId);
 }
 
 export async function clearRunHistory(): Promise<void> {
-  const db = await getDB();
-  await db.clear("runHistory");
+  await bridge.dataClear(STORE.runHistory);
 }
 
 export async function removeWorkflowRunHistory(runId: string): Promise<void> {
-  const db = await getDB();
-  await db.delete("workflowRunHistory", runId);
+  await bridge.dataDelete(STORE.workflowRunHistory, runId);
 }
 
 export async function clearWorkflowRunHistory(): Promise<void> {
-  const db = await getDB();
-  await db.clear("workflowRunHistory");
+  await bridge.dataClear(STORE.workflowRunHistory);
 }
 
 export async function clearAllData(): Promise<void> {
-  const db = await getDB();
-  const tx = db.transaction(
-    [
-      "projects",
-      "tasks",
-      "servers",
-      "hookProfiles",
-      "settings",
-      "backupRecords",
-      "runHistory",
-      "workflows",
-      "workflowRunHistory",
-    ],
-    "readwrite",
-  );
-  await Promise.all([
-    tx.objectStore("projects").clear(),
-    tx.objectStore("tasks").clear(),
-    tx.objectStore("servers").clear(),
-    tx.objectStore("hookProfiles").clear(),
-    tx.objectStore("settings").clear(),
-    tx.objectStore("backupRecords").clear(),
-    tx.objectStore("runHistory").clear(),
-    tx.objectStore("workflows").clear(),
-    tx.objectStore("workflowRunHistory").clear(),
-  ]);
-  await tx.done;
+  await bridge.dataClearAll();
 }

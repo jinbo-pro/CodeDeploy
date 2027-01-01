@@ -93,7 +93,8 @@ CodeDeploy 是一款面向个人与小团队的跨平台桌面部署工具（支
 
 ## 数据与安全
 
-- 业务数据保存在本机 IndexedDB，不依赖服务端；Windows 应用目录为 `%APPDATA%\CodeDeploy\`，macOS 为 `~/Library/Application Support/CodeDeploy/`，其中保存备份、日志与临时文件。工作流的本地备份写入备份目录的 `<workflowId>/` 子目录。
+- 业务数据保存在本机 SQLite 数据库（应用数据目录下的 `codedeploy.db`），不依赖服务端；Windows 应用目录为 `%APPDATA%\CodeDeploy\`，macOS 为 `~/Library/Application Support/CodeDeploy/`，其中保存备份、日志与临时文件。工作流的本地备份写入备份目录的 `<workflowId>/` 子目录。
+- 从旧版本升级后，如历史数据仍在旧版 IndexedDB 中，可在「设置 → 数据管理 → 数据迁移」将项目、任务、服务器迁移到 SQLite（其他旧数据不迁移），迁移完成后旧 IndexedDB 会被清空。
 - 服务器密码、私钥、root 密码保存在本机；通用数据导出默认不包含服务器数据，勾选包含时会导出明文凭据，请妥善保管导出文件。
 - 服务器管理中的导出文件始终使用你设置的密码加密（PBKDF2-SHA256 + AES-256-GCM）；忘记密码将无法恢复。
 - 本地备份元信息仅记录任务与目标信息，不写入密码；卸载应用或清空数据前请先导出备份。

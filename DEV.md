@@ -4,8 +4,8 @@
 
 ## 技术栈
 
-- 后端：Go 1.26+、Wails v3、`golang.org/x/crypto/ssh`、`github.com/pkg/sftp`、`github.com/gen2brain/beeep`
-- 前端：React 18、TypeScript、Vite 8、Tailwind CSS v4、shadcn/ui 风格组件（Radix UI）、lucide-react、sonner、zustand、idb
+- 后端：Go 1.26+、Wails v3、`modernc.org/sqlite`、`golang.org/x/crypto/ssh`、`github.com/pkg/sftp`、`github.com/gen2brain/beeep`
+- 前端：React 18、TypeScript、Vite 8、Tailwind CSS v4、shadcn/ui 风格组件（Radix UI）、lucide-react、sonner、zustand
 - 桌面框架：Wails v3.0.0
 
 ## 环境要求
@@ -121,7 +121,7 @@ CodeDeploy/
 │   │   ├── components/          # 弹窗、终端、工作流编辑器/运行面板、侧栏、状态栏等
 │   │   ├── components/ui/       # shadcn/ui 风格基础组件（基于 Radix UI）
 │   │   ├── stores/              # zustand 数据态与运行态
-│   │   ├── db/                  # IndexedDB（idb）与仓储层
+│   │   ├── db/                  # SQLite 仓储层与 ID 生成
 │   │   ├── services/            # Wails 桥接、部署/工作流调度、事件订阅、导入导出
 │   │   ├── constants/           # 钩子阶段与工作流模板/校验规则
 │   │   └── types/               # 前端类型定义
@@ -138,6 +138,7 @@ CodeDeploy/
 ### 后端服务（`internal/app`）
 
 - `SystemService`：应用路径、文件选择/读写、打开目录、文本加解密（`EncryptText` / `DecryptText`）。
+- `DataService`（`internal/app/data.go`）：本机 SQLite 业务数据读写与旧版数据导入。
 - `ServerService`：SSH 连接测试。
 - `DeployService`：包装部署引擎的 `RunDeploy` / `CancelDeploy`。
 - `WorkflowService`：包装工作流引擎的 `RunWorkflow` / `CancelWorkflow`。
@@ -207,7 +208,8 @@ CodeDeploy/
 
 ### 数据存储
 
-- 业务数据（项目、任务、服务器、工作流、钩子方案、设置、部署历史、工作流历史、备份记录）保存在本机 IndexedDB（`DB_VERSION = 2` 新增 `workflows` 与 `workflowRunHistory` 表）。
+- 业务数据（项目、任务、服务器、工作流、钩子方案、设置、部署历史、工作流历史、备份记录）保存在本机 SQLite 数据库 `<应用数据目录>/codedeploy.db`，由 `internal/app/data.go` 的 `DataService` 提供读写（纯 Go 驱动 `modernc.org/sqlite`，开启 WAL）。每类数据独立建表（`projects`、`tasks`、`servers`、`hook_profiles`、`settings`、`backup_records`、`run_history`、`workflows`、`workflow_run_history`），记录以 JSON 保存在 `data` 列，按 `id` / `run_id` / `key` 主键读写；前端 `frontend/src/db/repo.ts` 通过 Wails 绑定调用，启动时由 `LoadAll` 一次读取全部数据。
+- 旧版 IndexedDB 迁移（临时功能）：`frontend/src/components/LegacyDataMigration.tsx` 以 `LEGACY-MIGRATION` 标记，设置页「数据管理」中的迁移按钮仅将 IndexedDB 中的项目、任务、服务器写入 SQLite（其他旧数据不处理），迁移成功后删除 IndexedDB 所有数据库，无旧数据时提示「没有旧数据了」。后续版本代码优化时可整体删除该组件、`SettingsPage.tsx` 中的引用标记以及无用的 IndexedDB 依赖。
 - localStorage 记录界面偏好：`codedeploy.activeProjectId`（上次选中的项目）、`codedeploy.taskType`（上次新建任务的类型）。
-- 应用私有目录：Windows 为 `%APPDATA%\CodeDeploy\`，macOS 为 `~/Library/Application Support/CodeDeploy/`，包含默认备份目录 `backups/`、运行日志 `logs/`、临时目录 `tmp/`。
+- 应用私有目录：Windows 为 `%APPDATA%\CodeDeploy\`，macOS 为 `~/Library/Application Support/CodeDeploy/`，包含数据库文件 `codedeploy.db`、默认备份目录 `backups/`、运行日志 `logs/`、临时目录 `tmp/`。
 - 本地备份元信息 `<版本>.meta.json` 仅记录任务与目标信息，不写入任何密码。

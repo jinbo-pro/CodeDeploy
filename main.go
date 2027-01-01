@@ -18,6 +18,11 @@ var assets embed.FS
 func main() {
 	paths := app.ResolvePaths()
 
+	dataService, err := app.NewDataService(paths.DataDir)
+	if err != nil {
+		log.Fatalf("初始化数据库失败：%v", err)
+	}
+
 	var wailsApp *application.App
 	getApp := func() *application.App { return wailsApp }
 
@@ -41,6 +46,7 @@ func main() {
 		Description: "基于 Wails3 的桌面部署工具",
 		Services: []application.Service{
 			application.NewService(app.NewSystemService(paths, getApp)),
+			application.NewService(dataService),
 			application.NewService(&app.ServerService{}),
 			application.NewService(&app.DeployService{Engine: engine}),
 			application.NewService(&app.WorkflowService{Engine: engine}),

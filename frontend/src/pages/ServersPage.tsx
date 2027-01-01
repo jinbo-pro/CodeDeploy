@@ -219,7 +219,7 @@ export default function ServersPage() {
             服务器管理
           </h1>
           <p className="mb-0 mt-1 text-[13px] text-muted-foreground">
-            统一维护部署目标服务器，支持密码与私钥认证；凭据保存在本机 IndexedDB 中，支持密码加密导入导出。
+            统一维护部署目标服务器，支持密码与私钥认证；凭据保存在本机 SQLite 数据库中，支持密码加密导入导出。
           </p>
         </div>
         <div className="flex items-center gap-2">

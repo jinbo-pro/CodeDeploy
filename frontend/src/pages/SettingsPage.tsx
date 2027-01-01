@@ -13,6 +13,8 @@ import {
 import { Browser } from "@wailsio/runtime";
 import { toast } from "sonner";
 import Logo from "../components/Logo";
+// [LEGACY-MIGRATION] 旧版 IndexedDB 数据迁移入口，后续版本代码优化时一并删除。
+import LegacyDataMigration from "../components/LegacyDataMigration";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Card } from "../components/ui/card";
@@ -524,11 +526,14 @@ export default function SettingsPage() {
               </Button>
             </div>
             <div className="mx-4 h-px bg-border/70" />
+            {/* [LEGACY-MIGRATION] 临时迁移按钮，后续版本代码优化时连同 LegacyDataMigration 组件一并删除 */}
+            <LegacyDataMigration />
+            <div className="mx-4 h-px bg-border/70" />
             <div className="flex items-center justify-between gap-4 px-4 py-3.5">
               <div>
                 <div className="text-[13.5px] font-medium text-destructive">清空全部数据</div>
                 <div className="mt-0.5 text-[12.5px] text-muted-foreground">
-                  清空本机 IndexedDB 中的全部数据（不会删除本地备份文件），需要二次确认。
+                  清空本机数据库中的全部数据（不会删除本地备份文件），需要二次确认。
                 </div>
               </div>
               <Button variant="outline" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={handleClearAll}>

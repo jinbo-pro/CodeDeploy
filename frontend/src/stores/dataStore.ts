@@ -86,28 +86,9 @@ export const useDataStore = create<DataState>((set, get) => ({
   loadAll: async () => {
     set({ loading: true, loadError: "" });
     try {
-      const [projects, tasks, servers, hookProfiles, workflows, settings, backupRecords, runHistory, workflowRunHistory] =
-        await Promise.all([
-          repo.listProjects(),
-          repo.listTasks(),
-          repo.listServers(),
-          repo.listHookProfiles(),
-          repo.listWorkflows(),
-          repo.getSettings(),
-          repo.listBackupRecords(),
-          repo.listRunHistory(),
-          repo.listWorkflowRunHistory(),
-        ]);
+      const data = await repo.loadAllData();
       set({
-        projects,
-        tasks,
-        servers,
-        hookProfiles,
-        workflows,
-        settings,
-        backupRecords,
-        runHistory,
-        workflowRunHistory,
+        ...data,
         loaded: true,
         loading: false,
       });

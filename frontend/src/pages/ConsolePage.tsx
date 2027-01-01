@@ -740,7 +740,7 @@ export default function ConsolePage() {
             </div>
             <div className="flex items-center gap-2">
               <span className="text-[12px] text-muted-foreground">
-                共 {runHistory.length + workflowRunHistory.length} 条，历史日志保存在本机 IndexedDB，不参与数据导出
+                共 {runHistory.length + workflowRunHistory.length} 条，历史日志保存在本机数据库，不参与数据导出
               </span>
               <Button
                 size="sm"
