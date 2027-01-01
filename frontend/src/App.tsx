@@ -14,6 +14,7 @@ import SettingsPage from "./pages/SettingsPage";
 import WorkflowsPage from "./pages/WorkflowsPage";
 import * as bridge from "./services/bridge";
 import { registerDeployEvents } from "./services/events";
+import { markMcpFrontendReady, registerMcpBridge } from "./services/mcpBridge";
 import { useDataStore } from "./stores/dataStore";
 import { useRuntimeStore } from "./stores/runtimeStore";
 
@@ -43,6 +44,10 @@ export default function App() {
     useDataStore
       .getState()
       .loadAll()
+      .then(() => {
+        // 数据加载完成后登记 MCP 桥接并通知 Go 侧前端已就绪。
+        void markMcpFrontendReady();
+      })
       .catch(() => {
         // 错误信息已写入 loadError，界面展示重试入口。
       });
@@ -50,6 +55,7 @@ export default function App() {
 
   useEffect(() => {
     registerDeployEvents();
+    registerMcpBridge();
     bridge
       .getPaths()
       .then((paths) => useDataStore.getState().setPaths(paths))

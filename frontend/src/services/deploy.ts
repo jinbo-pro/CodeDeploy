@@ -117,11 +117,22 @@ export interface LaunchOptions {
   batchId: string;
   skipBuild?: boolean;
   connectTest?: boolean;
+  runId?: string;
 }
 
 export interface LaunchResult {
   status: RunStatus;
   error?: string;
+  backupVersion?: string;
+  backupPath?: string;
+  startedAt?: number;
+  endedAt?: number;
+  durationMs?: number;
+}
+
+export interface AsyncRunStart {
+  runId: string;
+  promise: Promise<LaunchResult>;
 }
 
 function sendNotify(title: string, body: string): void {
@@ -296,7 +307,7 @@ export async function launchRun(taskId: string, opts: LaunchOptions): Promise<La
     return { status: "failed", error: "任务开启了提权切换 root，但所选服务器未配置 root 密码" };
   }
 
-  const runId = newId();
+  const runId = opts.runId || newId();
   runtime.createRun({
     runId,
     batchId: opts.batchId,
@@ -361,13 +372,24 @@ export async function launchRun(taskId: string, opts: LaunchOptions): Promise<La
     useRuntimeStore.getState().incrementBatchDone(opts.batchId);
   }
 
-  return { status: (result.status as RunStatus) || "failed", error: result.error };
+  return {
+    status: (result.status as RunStatus) || "failed",
+    error: result.error,
+    backupVersion: result.backupVersion,
+    backupPath: result.backupPath,
+    startedAt: result.startedAt,
+    endedAt: result.endedAt,
+    durationMs: result.durationMs,
+  };
 }
 
-export async function startSingleRun(
+/**
+ * 异步启动单任务部署：立即返回 runId 与完成 Promise，供 MCP 等外部调用方使用。
+ */
+export function startSingleRunAsync(
   taskId: string,
   opts: { skipBuild?: boolean; connectTest?: boolean } = {},
-): Promise<LaunchResult> {
+): AsyncRunStart {
   const batchId = newId();
   const runtime = useRuntimeStore.getState();
   runtime.createBatch({
@@ -380,22 +402,34 @@ export async function startSingleRun(
     runIds: [],
   });
   runtime.setPage("console");
-  let result: LaunchResult;
-  try {
-    result = await launchRun(taskId, {
-      mode: "single",
-      batchId,
-      skipBuild: opts.skipBuild,
-      connectTest: opts.connectTest,
-    });
-  } finally {
-    const batch = useRuntimeStore.getState().batches[batchId];
-    useRuntimeStore.getState().updateBatch(batchId, {
-      status: batch?.canceled ? "canceled" : "finished",
-      endedAt: Date.now(),
-    });
-  }
-  return result;
+  const runId = newId();
+  const promise = (async () => {
+    let result: LaunchResult;
+    try {
+      result = await launchRun(taskId, {
+        mode: "single",
+        batchId,
+        skipBuild: opts.skipBuild,
+        connectTest: opts.connectTest,
+        runId,
+      });
+    } finally {
+      const batch = useRuntimeStore.getState().batches[batchId];
+      useRuntimeStore.getState().updateBatch(batchId, {
+        status: batch?.canceled ? "canceled" : "finished",
+        endedAt: Date.now(),
+      });
+    }
+    return result;
+  })();
+  return { runId, promise };
+}
+
+export async function startSingleRun(
+  taskId: string,
+  opts: { skipBuild?: boolean; connectTest?: boolean } = {},
+): Promise<LaunchResult> {
+  return startSingleRunAsync(taskId, opts).promise;
 }
 
 export interface BatchOptions {

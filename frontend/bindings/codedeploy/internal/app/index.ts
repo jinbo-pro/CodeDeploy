@@ -3,6 +3,7 @@
 
 import * as DataService from "./dataservice.js";
 import * as DeployService from "./deployservice.js";
+import * as McpService from "./mcpservice.js";
 import * as NotifyService from "./notifyservice.js";
 import * as ServerService from "./serverservice.js";
 import * as SystemService from "./systemservice.js";
@@ -11,6 +12,7 @@ import * as WorkflowService from "./workflowservice.js";
 export {
     DataService,
     DeployService,
+    McpService,
     NotifyService,
     ServerService,
     SystemService,

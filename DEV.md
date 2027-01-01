@@ -113,8 +113,9 @@ git push <remote> v1.2.0
 CodeDeploy/
 ├── main.go                      # Wails 入口：注册服务、事件与主窗口
 ├── internal/
-│   ├── app/                     # 后端服务：系统/服务器/部署/工作流/通知/更新
-│   └── deploy/                  # 部署引擎：本地命令、tar.gz、SSH/SFTP、备份、前端/Java 流水线、钩子、工作流引擎
+│   ├── app/                     # 后端服务：系统/服务器/部署/工作流/通知/更新/MCP 配置与桥接
+│   ├── deploy/                  # 部署引擎：本地命令、tar.gz、SSH/SFTP、备份、前端/Java 流水线、钩子、工作流引擎
+│   └── mcp/                     # 内嵌 MCP 服务：HTTP/协议/鉴权、本地只读工具、前端桥接
 ├── frontend/                    # React + TypeScript + Tailwind + shadcn/ui 界面
 │   ├── src/
 │   │   ├── pages/               # 工作流 / 部署任务 / 服务器管理 / 钩子管理 / 控制台 / 设置
@@ -122,7 +123,7 @@ CodeDeploy/
 │   │   ├── components/ui/       # shadcn/ui 风格基础组件（基于 Radix UI）
 │   │   ├── stores/              # zustand 数据态与运行态
 │   │   ├── db/                  # SQLite 仓储层与 ID 生成
-│   │   ├── services/            # Wails 桥接、部署/工作流调度、事件订阅、导入导出
+│   │   ├── services/            # Wails 桥接、部署/工作流调度、事件订阅、导入导出、MCP 桥接与工具实现
 │   │   ├── constants/           # 钩子阶段与工作流模板/校验规则
 │   │   └── types/               # 前端类型定义
 │   └── bindings/                # wails3 自动生成的 Go 绑定
@@ -144,6 +145,7 @@ CodeDeploy/
 - `WorkflowService`：包装工作流引擎的 `RunWorkflow` / `CancelWorkflow`。
 - `NotifyService`：任务完成系统通知。
 - `UpdateService`：检查 GitHub Release 更新、下载并安装（`internal/app/update*.go`）。
+- `McpService`（`internal/app/mcp_service.go`）：暴露内嵌 MCP 服务的状态/开关/配置/令牌重置，以及前端桥接的 `Respond` 与 `SetFrontendReady`。
 
 ### 部署引擎（`internal/deploy`）
 
@@ -191,6 +193,20 @@ CodeDeploy/
 
 工作流事件：`workflow:status`、`workflow:node`、`workflow:log`、`workflow:progress`，前端在 `frontend/src/services/events.ts` 注册并分发到 `runtimeStore`。前端请求组装与模板变量替换位于 `frontend/src/services/workflow.ts`，可用的模板变量为 `{{project.path}}`、`{{project.name}}`、`{{workflow.name}}`、`{{workflow.id}}`、`{{workflow.backupVersion}}`、`{{run.id}}`，远端路径额外支持 `{{server.name}}`、`{{server.host}}`、`{{server.port}}`、`{{server.username}}`。工作流运行结束后写回 `workflow.runtime`（上次状态、备份版本），本地备份节点结果写入本地备份记录，完整日志写入工作流历史。
 
+### MCP 服务（`internal/mcp`）
+
+- 架构：Go 侧内嵌 MCP 服务（Streamable HTTP，仅监听 `127.0.0.1`，默认端口 39217，Bearer Token 鉴权、Origin 校验、1MB 请求体限制、默认关闭），协议与工具清单自研、零新增依赖。工作分工为「只读工具 Go 直连 SQLite + 写操作与部署/工作流执行经前端桥接」：
+  - `config.go`：读写 `<数据目录>/mcp.json`（`enabled` / `port` / `token` / `readOnly`），临时文件 + 重命名保存，Unix 下 `0600`。
+  - `protocol.go` / `server.go`：JSON-RPC 协议处理（`initialize`、`ping`、`tools/list`、`tools/call`、通知返回 202）、并发安全的启动/停止/端口切换（修改运行中端口先试监听新端口，失败回滚）。
+  - `tools.go`：工具清单与 JSON Schema/annotations；只读模式强制拦截写操作与执行类工具（`FORBIDDEN`）。
+  - `local_tools.go`：通过 `DataService.List` 读取 SQLite 的只读查询（服务商脱敏、任务/工作流关联名称、排序、历史日志截断、服务器过滤等），`test_server_connection` 直接调用 `deploy.TestSSHConnection`。
+  - `bridge.go`：Go ↔ 前端 `mcp:call` 请求/响应桥接，按 `requestId` 匹配 pending 请求，等待超时返回 `TIMEOUT`；执行类工具桥接超时覆盖前端等待窗口（`timeoutSeconds + 15` 秒）。
+- 前端：
+  - `frontend/src/services/mcpBridge.ts`：订阅 `mcp:call`、分发并调用 `McpService.Respond` 回传；`App.tsx` 在 `loadAll` 成功后登记桥接并调用 `SetFrontendReady`（前端未就绪时桥接工具返回 `APP_NOT_READY`，只读工具仍可用）。
+  - `frontend/src/services/mcpTools.ts`：实现写工具（服务器/项目/任务/工作流，复用 `dataStore` 仓储与 `TaskModal`/`ServerModal`/`validateWorkflow` 规则，删除需 `confirm: true`）与执行类工具（调用 `deploy.ts` 的 `startSingleRunAsync`、`workflow.ts` 的 `startWorkflowRunAsync`，等待超时返回 `running` + `runId`，状态/日志查询合并 `runtimeStore` 运行态与 `dataStore` 历史记录）。
+  - `frontend/src/components/McpSettingsCard.tsx`：设置页「MCP 服务」卡片（开关、状态徽标、端口、令牌复制/重置、只读模式、接入地址与配置示例、工具清单）。
+- 详细设计、错误码与完整工具清单见 [MCP_DEV.md](MCP_DEV.md)。
+
 ### 服务器配置加密导入导出
 
 - 明文数据格式：`{ app: "CodeDeploy", kind: "servers", schemaVersion: 1, exportedAt, servers }`。
@@ -211,5 +227,5 @@ CodeDeploy/
 - 业务数据（项目、任务、服务器、工作流、钩子方案、设置、部署历史、工作流历史、备份记录）保存在本机 SQLite 数据库 `<应用数据目录>/codedeploy.db`，由 `internal/app/data.go` 的 `DataService` 提供读写（纯 Go 驱动 `modernc.org/sqlite`，开启 WAL）。每类数据独立建表（`projects`、`tasks`、`servers`、`hook_profiles`、`settings`、`backup_records`、`run_history`、`workflows`、`workflow_run_history`），记录以 JSON 保存在 `data` 列，按 `id` / `run_id` / `key` 主键读写；前端 `frontend/src/db/repo.ts` 通过 Wails 绑定调用，启动时由 `LoadAll` 一次读取全部数据。
 - 旧版 IndexedDB 迁移（临时功能）：`frontend/src/components/LegacyDataMigration.tsx` 以 `LEGACY-MIGRATION` 标记，设置页「数据管理」中的迁移按钮仅将 IndexedDB 中的项目、任务、服务器写入 SQLite（其他旧数据不处理），迁移成功后删除 IndexedDB 所有数据库，无旧数据时提示「没有旧数据了」。后续版本代码优化时可整体删除该组件、`SettingsPage.tsx` 中的引用标记以及无用的 IndexedDB 依赖。
 - localStorage 记录界面偏好：`codedeploy.activeProjectId`（上次选中的项目）、`codedeploy.taskType`（上次新建任务的类型）。
-- 应用私有目录：Windows 为 `%APPDATA%\CodeDeploy\`，macOS 为 `~/Library/Application Support/CodeDeploy/`，包含数据库文件 `codedeploy.db`、默认备份目录 `backups/`、运行日志 `logs/`、临时目录 `tmp/`。
+- 应用私有目录：Windows 为 `%APPDATA%\CodeDeploy\`，macOS 为 `~/Library/Application Support/CodeDeploy/`，包含数据库文件 `codedeploy.db`、MCP 配置 `mcp.json`、默认备份目录 `backups/`、运行日志 `logs/`、临时目录 `tmp/`。
 - 本地备份元信息 `<版本>.meta.json` 仅记录任务与目标信息，不写入任何密码。

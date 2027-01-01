@@ -111,6 +111,7 @@ func (s *SystemService) SelectSavePath(title, defaultName string) (string, error
 
 // ReadTextFile 读取文本文件（限制 32MB）。
 func (s *SystemService) ReadTextFile(path string) (string, error) {
+	path = deploy.ExpandHome(strings.TrimSpace(path))
 	info, err := os.Stat(path)
 	if err != nil {
 		return "", fmt.Errorf("无法读取文件：%w", err)
@@ -177,6 +178,22 @@ func (s *SystemService) OpenInExplorer(path string) error {
 		return fmt.Errorf("打开文件管理器失败：%w", err)
 	}
 	return nil
+}
+
+// PathKind 检查路径类型，返回 "dir" 或 "file"；路径不存在时返回错误。
+func (s *SystemService) PathKind(path string) (string, error) {
+	path = deploy.ExpandHome(strings.TrimSpace(path))
+	if path == "" {
+		return "", errors.New("路径不能为空")
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return "", fmt.Errorf("路径不存在：%s", path)
+	}
+	if info.IsDir() {
+		return "dir", nil
+	}
+	return "file", nil
 }
 
 // EnsureDir 确保目录存在。

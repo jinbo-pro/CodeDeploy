@@ -47,6 +47,13 @@ export function OpenInExplorer(path: string): $CancellablePromise<void> {
 }
 
 /**
+ * PathKind 检查路径类型，返回 "dir" 或 "file"；路径不存在时返回错误。
+ */
+export function PathKind(path: string): $CancellablePromise<string> {
+    return $Call.ByID(239165934, path);
+}
+
+/**
  * ReadTextFile 读取文本文件（限制 32MB）。
  */
 export function ReadTextFile(path: string): $CancellablePromise<string> {

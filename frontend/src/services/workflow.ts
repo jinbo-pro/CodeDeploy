@@ -166,7 +166,15 @@ export function buildWorkflowRequest(params: BuildWorkflowRequestParams): Workfl
   };
 }
 
-export async function startWorkflowRun(workflowId: string): Promise<void> {
+export interface AsyncWorkflowStart {
+  runId: string;
+  promise: Promise<WorkflowResult>;
+}
+
+/**
+ * 异步启动工作流：校验与运行态创建同步完成，立即返回 runId 与完成 Promise。
+ */
+export function startWorkflowRunAsync(workflowId: string): AsyncWorkflowStart {
   const state = useDataStore.getState();
   const workflow = state.workflows.find((w) => w.id === workflowId);
   if (!workflow) throw new Error("工作流不存在");
@@ -221,23 +229,31 @@ export async function startWorkflowRun(workflowId: string): Promise<void> {
     backupVersion,
   });
 
-  let result: WorkflowResult;
-  try {
-    result = await bridge.runWorkflow(req);
-  } catch (error) {
-    const message = bridge.errorMessage(error);
-    result = {
-      runId,
-      workflowId: workflow.id,
-      status: "failed",
-      startedAt,
-      endedAt: Date.now(),
-      durationMs: Date.now() - startedAt,
-      error: message,
-      nodes: [],
-    } as WorkflowResult;
-  }
-  await persistWorkflowFinish(workflow, project, result, runId);
+  const promise = (async () => {
+    let result: WorkflowResult;
+    try {
+      result = await bridge.runWorkflow(req);
+    } catch (error) {
+      const message = bridge.errorMessage(error);
+      result = {
+        runId,
+        workflowId: workflow.id,
+        status: "failed",
+        startedAt,
+        endedAt: Date.now(),
+        durationMs: Date.now() - startedAt,
+        error: message,
+        nodes: [],
+      } as WorkflowResult;
+    }
+    await persistWorkflowFinish(workflow, project, result, runId);
+    return result;
+  })();
+  return { runId, promise };
+}
+
+export async function startWorkflowRun(workflowId: string): Promise<void> {
+  await startWorkflowRunAsync(workflowId).promise;
 }
 
 async function persistWorkflowFinish(

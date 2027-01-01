@@ -1,6 +1,7 @@
 import {
   DataService,
   DeployService,
+  McpService,
   NotifyService,
   ServerService,
   SystemService,
@@ -8,6 +9,7 @@ import {
   WorkflowService,
 } from "../../bindings/codedeploy/internal/app";
 import type { AppPaths, FileFilter, UpdateInfo } from "../../bindings/codedeploy/internal/app/models";
+import type { Config as McpConfig, Status as McpStatus } from "../../bindings/codedeploy/internal/mcp/models";
 import type {
   DeployRequest,
   DeployResult,
@@ -22,6 +24,8 @@ export type {
   AppPaths,
   FileFilter,
   UpdateInfo,
+  McpConfig,
+  McpStatus,
   DeployRequest,
   DeployResult,
   HookPlan,
@@ -82,6 +86,10 @@ export async function ensureDir(path: string): Promise<void> {
 
 export async function removeFile(path: string): Promise<void> {
   await SystemService.RemoveFile(path);
+}
+
+export async function pathKind(path: string): Promise<string> {
+  return SystemService.PathKind(path);
 }
 
 export async function encryptText(plaintext: string, password: string): Promise<string> {
@@ -162,4 +170,28 @@ export async function dataImportLegacy(
   serversJSON: string,
 ): Promise<string> {
   return DataService.ImportLegacyData(projectsJSON, tasksJSON, serversJSON);
+}
+
+export async function mcpGetStatus(): Promise<McpStatus> {
+  return McpService.GetStatus();
+}
+
+export async function mcpSetEnabled(enabled: boolean): Promise<McpStatus> {
+  return McpService.SetEnabled(enabled);
+}
+
+export async function mcpUpdateConfig(cfg: McpConfig): Promise<McpStatus> {
+  return McpService.UpdateConfig(cfg);
+}
+
+export async function mcpRegenerateToken(): Promise<McpStatus> {
+  return McpService.RegenerateToken();
+}
+
+export async function mcpRespond(payloadJSON: string): Promise<void> {
+  await McpService.Respond(payloadJSON);
+}
+
+export async function mcpSetFrontendReady(): Promise<void> {
+  await McpService.SetFrontendReady();
 }

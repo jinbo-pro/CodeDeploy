@@ -3,11 +3,13 @@ package main
 import (
 	"embed"
 	"log"
+	"path/filepath"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"codedeploy/internal/app"
 	"codedeploy/internal/deploy"
+	"codedeploy/internal/mcp"
 )
 
 // Wails 使用 Go 的 embed 把前端构建产物打进二进制。
@@ -41,6 +43,12 @@ func main() {
 		TempDir:          paths.TempDir,
 	})
 
+	mcpServer := mcp.NewServer(filepath.Join(paths.DataDir, "mcp.json"), dataService, func(name string, data any) {
+		if wailsApp != nil {
+			wailsApp.Event.Emit(name, data)
+		}
+	})
+
 	appInstance := application.New(application.Options{
 		Name:        "CodeDeploy",
 		Description: "基于 Wails3 的桌面部署工具",
@@ -52,6 +60,7 @@ func main() {
 			application.NewService(&app.WorkflowService{Engine: engine}),
 			application.NewService(&app.NotifyService{}),
 			application.NewService(app.NewUpdateService(getApp)),
+			application.NewService(app.NewMcpService(mcpServer)),
 		},
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assets),
@@ -61,6 +70,10 @@ func main() {
 		},
 	})
 	wailsApp = appInstance
+
+	if err := mcpServer.ApplyStartup(); err != nil {
+		log.Printf("启动 MCP 服务失败：%v", err)
+	}
 
 	appInstance.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name:             "main",
@@ -77,4 +90,6 @@ func main() {
 	if err := appInstance.Run(); err != nil {
 		log.Fatal(err)
 	}
+	mcpServer.Stop()
+	_ = dataService.Close()
 }

@@ -15,6 +15,7 @@ import { toast } from "sonner";
 import Logo from "../components/Logo";
 // [LEGACY-MIGRATION] 旧版 IndexedDB 数据迁移入口，后续版本代码优化时一并删除。
 import LegacyDataMigration from "../components/LegacyDataMigration";
+import McpSettingsCard from "../components/McpSettingsCard";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Card } from "../components/ui/card";
@@ -495,6 +496,9 @@ export default function SettingsPage() {
             <Switch checked={settings.notifyOnFinish} onCheckedChange={handleToggleNotify} />
           </div>
         </Card>
+
+        {/* MCP 服务 */}
+        <McpSettingsCard />
 
         {/* 数据管理 */}
         <Card className="gap-0 py-0">
